@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { quatYXZ, solvePose, v } from './skeleton'
+import { chevilleDepuisBalle, pointBalle, quatYXZ, solvePose, v } from './skeleton'
 import type { ActorTrack, Clip, Ease, FootPose, HandPose, Key, Membre, Pose, Vec3 } from './types'
 
 export function ease(kind: Ease | undefined, u: number): number {
@@ -36,8 +36,17 @@ function lerpHand(a: HandPose, b: HandPose, u: number): HandPose {
   }
 }
 
+/**
+ * Le pied est interpolé autour de l'avant du pied (et non de la cheville) : quand il
+ * tourne sur place, c'est le talon qui se déplace, comme dans un vrai pivot.
+ */
 function lerpFoot(a: FootPose, b: FootPose, u: number): FootPose {
-  return { pos: lerpV(a.pos, b.pos, u), yaw: lerpN(a.yaw, b.yaw, u), pitch: lerpN(a.pitch, b.pitch, u) }
+  const yaw = lerpN(a.yaw, b.yaw, u)
+  const pitch = lerpN(a.pitch, b.pitch, u)
+  if (u <= 0) return { pos: a.pos, yaw, pitch }
+  if (u >= 1) return { pos: b.pos, yaw, pitch }
+  const balle = lerpV(pointBalle(a), pointBalle(b), u)
+  return { pos: chevilleDepuisBalle(balle, yaw, pitch), yaw, pitch }
 }
 
 /** Interpolation entre deux poses (u entre 0 et 1, déjà « easé »). */
@@ -59,6 +68,27 @@ export function mixPose(a: Pose, b: Pose, u: number): Pose {
     handR: lerpHand(a.handR, b.handR, u),
     footL: lerpFoot(a.footL, b.footL, u),
     footR: lerpFoot(a.footR, b.footR, u),
+  }
+}
+
+/**
+ * Chaîne cinétique : pose intermédiaire où chaque segment a avancé à son propre rythme
+ * (0 = pose a, 1 = pose b). Pour une frappe puissante, les pieds et le bassin partent
+ * avant les épaules, et le poing arrive en dernier.
+ */
+export function chaine(a: Pose, b: Pose, u: { pieds: number; bassin: number; buste: number; bras: number }): Pose {
+  const pieds = mixPose(a, b, u.pieds)
+  const bassin = mixPose(a, b, u.bassin)
+  const buste = mixPose(a, b, u.buste)
+  const bras = mixPose(a, b, u.bras)
+  return {
+    hips: bassin.hips,
+    chest: buste.chest,
+    head: buste.head,
+    handL: bras.handL,
+    handR: bras.handR,
+    footL: pieds.footL,
+    footR: pieds.footR,
   }
 }
 

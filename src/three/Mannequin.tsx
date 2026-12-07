@@ -47,12 +47,45 @@ const VISOR_OFFSET = new Vector3(0, 0.01, 0.085)
 const PAD_DEPTH = 0.04
 const Q_BELT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2)
 const BELT_OFFSET = new Vector3(0, 0.06, 0)
+const KNOT_OFFSET = new Vector3(0, 0.06, 0.112)
+
+/** Couleurs des axes de rotation (bassin, épaules). */
+export const COULEUR_AXE_BASSIN = '#f2b33d'
+export const COULEUR_AXE_EPAULES = '#5eead4'
+const AXE_BASSIN = 0.56
+const AXE_EPAULES = 0.7
+const AVANT = 0.24
+const Z = new Vector3(0, 0, 1)
+const tmp2 = new Vector3()
+
+/** Place un segment de longueur donnée, centré sur `centre`, dans la direction `dir`. */
+function axe(o: Object3D | null, centre: Vector3, dir: Vector3, longueur: number) {
+  if (!o) return
+  o.position.copy(centre)
+  o.quaternion.setFromUnitVectors(Y, dir)
+  o.scale.set(1, longueur, 1)
+}
 
 function apply(r: Refs, j: Joints) {
   at(r.pelvis, j.hips, j.qHips, new Vector3(0, 0.02, 0))
   if (r.belt) {
     r.belt.position.copy(j.hips).add(tmp.copy(BELT_OFFSET).applyQuaternion(j.qHips))
     r.belt.quaternion.copy(j.qHips).multiply(Q_BELT)
+  }
+  if (r.knot) at(r.knot, tmp2.copy(j.hips).add(tmp.copy(KNOT_OFFSET).applyQuaternion(j.qHips)), j.qHips)
+
+  // axes de rotation : ligne des hanches et ligne des épaules, avec un repère vers l'avant
+  if (r.axeBassin) {
+    const c = tmp2.copy(j.hipL).add(j.hipR).multiplyScalar(0.5)
+    axe(r.axeBassin, c, tmp.copy(j.hipL).sub(j.hipR).normalize(), AXE_BASSIN)
+    const avant = tmp.copy(Z).applyQuaternion(j.qHips)
+    axe(r.avantBassin, c.clone().addScaledVector(avant, AVANT / 2), avant, AVANT)
+  }
+  if (r.axeEpaules) {
+    const c = tmp2.copy(j.shoulderL).add(j.shoulderR).multiplyScalar(0.5)
+    axe(r.axeEpaules, c, tmp.copy(j.shoulderL).sub(j.shoulderR).normalize(), AXE_EPAULES)
+    const avant = tmp.copy(Z).applyQuaternion(j.qChest)
+    axe(r.avantEpaules, c.clone().addScaledVector(avant, AVANT / 2), avant, AVANT)
   }
   between(r.abdomen, j.hips, j.waist)
   at(r.chest, j.chest, j.qChest, CHEST_OFFSET)
@@ -100,9 +133,13 @@ interface Props {
   playback: Playback
   palette: Palette
   ceinture?: string
+  /** Affiche les axes des hanches et des épaules (pour voir la rotation). */
+  axes?: boolean
+  /** Rendu semi-transparent (quand l'acteur masque l'autre dans la vue choisie). */
+  fantome?: boolean
 }
 
-export function Mannequin({ track, playback, palette, ceinture }: Props) {
+export function Mannequin({ track, playback, palette, ceinture, axes, fantome }: Props) {
   const r = useRef<Refs>({})
   const set = (k: string) => (o: Object3D | null) => {
     r.current[k] = o
@@ -120,6 +157,7 @@ export function Mannequin({ track, playback, palette, ceinture }: Props) {
       joint: new SphereGeometry(1, 16, 12),
       pad: new CylinderGeometry(0.11, 0.11, 0.06, 24),
       belt: new TorusGeometry(0.14, 0.022, 8, 28),
+      axe: new CylinderGeometry(0.008, 0.008, 1, 8),
     }),
     [],
   )
@@ -133,8 +171,9 @@ export function Mannequin({ track, playback, palette, ceinture }: Props) {
     apply(r.current, solvePose(samplePose(track.keys, playback.t)))
   })
 
-  const corps = <meshStandardMaterial color={palette.corps} roughness={0.55} metalness={0.05} />
-  const sombre = <meshStandardMaterial color={palette.articulations} roughness={0.6} />
+  const transparence = fantome ? { transparent: true, opacity: 0.28, depthWrite: false } : {}
+  const corps = <meshStandardMaterial color={palette.corps} roughness={0.55} metalness={0.05} {...transparence} />
+  const sombre = <meshStandardMaterial color={palette.articulations} roughness={0.6} {...transparence} />
 
   const side = (s: 'L' | 'R') => (
     <group key={s}>
@@ -175,7 +214,7 @@ export function Mannequin({ track, playback, palette, ceinture }: Props) {
         </RoundedBox>
       </group>
       <mesh ref={set(`pad${s}`)} geometry={geo.pad} castShadow visible={false}>
-        <meshStandardMaterial color="#c0392b" roughness={0.7} />
+        <meshStandardMaterial color="#c0392b" roughness={0.7} {...(fantome ? { transparent: true, opacity: 0.55 } : {})} />
       </mesh>
     </group>
   )
@@ -190,6 +229,35 @@ export function Mannequin({ track, playback, palette, ceinture }: Props) {
           <meshStandardMaterial color={ceinture} roughness={0.8} />
         </mesh>
       )}
+      {ceinture && (
+        // nœud de ceinture : indique vers où regardent les hanches
+        <group ref={set('knot')}>
+          <RoundedBox args={[0.05, 0.036, 0.026]} radius={0.01} smoothness={2}>
+            <meshStandardMaterial color={ceinture} roughness={0.8} />
+          </RoundedBox>
+          <mesh position={[0.016, -0.055, 0.006]} rotation={[0, 0, 0.2]}>
+            <boxGeometry args={[0.022, 0.09, 0.01]} />
+            <meshStandardMaterial color={ceinture} roughness={0.8} />
+          </mesh>
+          <mesh position={[-0.016, -0.055, 0.006]} rotation={[0, 0, -0.2]}>
+            <boxGeometry args={[0.022, 0.09, 0.01]} />
+            <meshStandardMaterial color={ceinture} roughness={0.8} />
+          </mesh>
+        </group>
+      )}
+      {axes &&
+        (
+          [
+            ['axeBassin', COULEUR_AXE_BASSIN],
+            ['avantBassin', COULEUR_AXE_BASSIN],
+            ['axeEpaules', COULEUR_AXE_EPAULES],
+            ['avantEpaules', COULEUR_AXE_EPAULES],
+          ] as const
+        ).map(([k, couleur]) => (
+          <mesh key={k} ref={set(k)} geometry={geo.axe} renderOrder={10}>
+            <meshBasicMaterial color={couleur} depthTest={false} transparent opacity={0.95} />
+          </mesh>
+        ))}
       <mesh ref={set('abdomen')} geometry={geo.abdomen} castShadow>
         {corps}
       </mesh>
@@ -207,7 +275,7 @@ export function Mannequin({ track, playback, palette, ceinture }: Props) {
       </mesh>
       <group ref={set('visor')}>
         <RoundedBox args={[0.13, 0.045, 0.04]} radius={0.015} smoothness={2}>
-          <meshStandardMaterial color={palette.visage} roughness={0.3} />
+          <meshStandardMaterial color={palette.visage} roughness={0.3} {...transparence} />
         </RoundedBox>
       </group>
       {side('L')}

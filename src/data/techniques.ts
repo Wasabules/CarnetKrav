@@ -85,7 +85,8 @@ export const TECHNIQUES: Technique[] = [
     ],
     pointsCles: [
       'Ligne droite : le coude reste vers le bas, il ne s’écarte pas sur le côté.',
-      'L’épaule avant monte et protège le menton ; la main arrière reste collée au visage.',
+      'L’épaule avant monte et protège le menton ; la main arrière reste en garde.',
+      'Le pied arrière pousse dans le sol et la hanche avant tourne légèrement : c’est ce qui donne de l’allonge et du poids au coup.',
       'On frappe avec les deux premières phalanges (index et majeur).',
       'Le retour est aussi important que l’aller.',
     ],
@@ -130,6 +131,7 @@ export const TECHNIQUES: Technique[] = [
     ],
     pointsCles: [
       'La puissance vient du sol : pied, hanches, épaules, bras, dans cet ordre.',
+      'Le pied arrière pivote sur l’avant du pied, talon vers l’extérieur, et le genou arrière tourne vers l’intérieur : sans ce pivot, les hanches ne peuvent pas tourner.',
       'La main avant revient protéger le visage pendant la frappe.',
       'Le menton reste rentré derrière l’épaule qui frappe.',
     ],
@@ -170,6 +172,7 @@ export const TECHNIQUES: Technique[] = [
     ],
     pointsCles: [
       'Le poing ne part pas vers l’arrière ni vers le bas avant de monter : la charge se fait avec les jambes.',
+      'Le pied arrière pousse et pivote (talon vers l’extérieur), les hanches tournent et remontent : le poing monte avec le corps.',
       'Le bras reste plié (environ 90°) : ce n’est pas un coup à distance.',
       'L’autre main protège le visage pendant toute la frappe.',
     ],
@@ -231,7 +234,29 @@ export const TECHNIQUES: Technique[] = [
       { org: 'ffk', nom: 'Coup de poing en crochet (circulaire)' },
       { org: 'en', nom: 'Hook' },
     ],
-    resume: 'Coup de poing circulaire, bras plié, qui frappe sur le côté de la cible. Démo 3D à venir.',
+    clip: 'crochet',
+    resume: 'Coup de poing circulaire, bras plié, qui frappe sur le côté de la cible. Toute sa puissance vient du pivot du pied et de la rotation des hanches.',
+    execution: [
+      'Depuis la garde, à courte distance.',
+      'Le pied avant pivote sur l’avant du pied (talon vers l’extérieur) et lance la rotation des hanches.',
+      'Le coude monte à hauteur du poing ; le bras reste plié à environ 90°.',
+      'Hanches, épaules et bras tournent d’un bloc ; le poing frappe le côté de la cible.',
+      'Retour en garde par le même chemin.',
+    ],
+    pointsCles: [
+      'Le bras est verrouillé : c’est la rotation du corps qui porte le coup, pas le bras qui balaie.',
+      'Pas d’armé vers l’arrière : le poing part de la garde.',
+      'L’autre main reste collée au visage.',
+    ],
+    erreurs: [
+      'Ouvrir le bras en grand (coup « en balancier ») : lent et visible.',
+      'Pied avant bloqué au sol : le genou se tord et le coup perd sa puissance.',
+      'Baisser la main arrière pendant la frappe.',
+    ],
+    entrainement: [
+      'Shadow lent en regardant le pied avant pivoter, puis à vitesse réelle.',
+      'Pattes d’ours : le partenaire présente la patte de côté, 3 séries de 10 de chaque côté.',
+    ],
     valide: false,
   },
   {
@@ -296,6 +321,7 @@ export const PARCOURS_BASE = [
   'direct-avant',
   'direct-arriere',
   'enchainement-directs',
+  'crochet',
   'uppercut',
   'enchainement-direct-direct-uppercut',
 ]

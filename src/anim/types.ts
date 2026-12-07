@@ -83,6 +83,8 @@ export type Membre = 'handL' | 'handR' | 'footL' | 'footR'
 export interface Trace {
   acteur: string
   membre: Membre
+  /** Couleur de la trajectoire (par défaut : celle des poings). */
+  couleur?: string
 }
 
 export interface Clip {

@@ -1024,3 +1024,18 @@ select,
     flex-basis: 100%;
   }
 }
+
+.legende-axes {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.legende-axes span {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}

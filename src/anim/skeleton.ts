@@ -132,6 +132,24 @@ function solveArm(
   return { elbow: mid, wrist: end, qFist, pad, ouverture: hand.ouverte ?? 0 }
 }
 
+/**
+ * Avant du pied (« balle » du pied, point de pivot), dans le repère du pied : sous et devant la cheville.
+ * Les pivots de boxe tournent autour de ce point : le talon part vers l'extérieur, la plante reste au sol.
+ */
+export const BALLE_PIED: Vec3 = [0, -0.08, 0.13]
+
+/** Position au sol de l'avant du pied. */
+export function pointBalle(foot: { pos: Vec3; yaw?: number; pitch?: number }): Vec3 {
+  const b = v(BALLE_PIED).applyQuaternion(quatYXZ(foot.yaw ?? 0, foot.pitch ?? 0, 0))
+  return [foot.pos[0] + b.x, foot.pos[1] + b.y, foot.pos[2] + b.z]
+}
+
+/** Position de cheville qui place l'avant du pied sur `balle`, pour une orientation donnée. */
+export function chevilleDepuisBalle(balle: Vec3, yaw: number, pitch: number): Vec3 {
+  const b = v(BALLE_PIED).applyQuaternion(quatYXZ(yaw, pitch, 0))
+  return [balle[0] - b.x, balle[1] - b.y, balle[2] - b.z]
+}
+
 function solveLeg(side: 1 | -1, hip: Vector3, foot: Pose['footL'], qHips: Quaternion) {
   const qFoot = quatYXZ(foot.yaw ?? 0, foot.pitch ?? 0, 0)
   const ankleTarget = v(foot.pos)

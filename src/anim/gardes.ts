@@ -1,3 +1,4 @@
+import { chevilleDepuisBalle, pointBalle } from './skeleton'
 import type { FootPose, HandPose, Pose, Vec3 } from './types'
 
 /*
@@ -102,6 +103,14 @@ export function heel(x: number, z: number, pitch: number, yaw: number): FootPose
 }
 
 export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+
+/**
+ * Pivot sur l'avant du pied : même point d'appui au sol, nouvelle orientation.
+ * `pitch` positif = talon levé.
+ */
+export function pivot(foot: FootPose, yaw: number, pitch: number): FootPose {
+  return { pos: chevilleDepuisBalle(pointBalle(foot), yaw, pitch), yaw, pitch }
+}
 
 const clamp01 = (h: number) => Math.min(1, Math.max(0, h))
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u

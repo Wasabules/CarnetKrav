@@ -58,6 +58,7 @@ export default function TechniquePage() {
               t: tParam !== null ? Number(tParam) : undefined,
               cam: (sp.get('cam') as CamPreset | null) ?? undefined,
               miroir: sp.get('miroir') === '1',
+              axes: sp.get('axes') !== '0',
               garde: gardeParam(sp),
             }}
           />

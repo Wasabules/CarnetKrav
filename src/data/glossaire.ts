@@ -166,6 +166,14 @@ export const GLOSSAIRE: Terme[] = [
     statut: 'usage',
   },
   {
+    id: 'pivot',
+    terme: 'Pivot (du pied)',
+    langue: 'fr',
+    definition: 'Rotation sur l’avant du pied, talon vers l’extérieur, le genou suivant le pied. C’est lui qui libère la rotation des hanches : pied arrière pour le direct arrière et l’uppercut, pied avant pour le crochet du bras avant.',
+    statut: 'usage',
+    techniques: ['direct-arriere', 'crochet', 'uppercut'],
+  },
+  {
     id: 'jab',
     terme: 'Jab',
     langue: 'en',

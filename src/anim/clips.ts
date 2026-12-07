@@ -5,12 +5,12 @@ import {
   gardePassive,
   gardeSemiPassive,
   hauteurTexte,
-  heel,
+  pivot,
   pose,
   poseDepart,
   type GardeConfig,
 } from './gardes'
-import { mixPose, sequence } from './sample'
+import { chaine, mixPose, sequence } from './sample'
 import type { ActorTrack, Clip, HandPose, Key, Pose, Step, Vec3 } from './types'
 
 /*
@@ -104,6 +104,11 @@ function porteur(o: { L?: HandPose; R?: HandPose; avance?: number } = {}): Pose 
 /** Cibles des pattes d'ours, exprimées dans le repère du partenaire. */
 const PATTE_DIRECT_AVANT = porteur({ R: { pos: [-0.05, 1.49, 0.38], pad: FACE, elbow: [0.5, -1, 0] } })
 const PATTE_DIRECT_ARRIERE = porteur({ L: { pos: [0.03, 1.49, 0.4], pad: FACE, elbow: [0.5, -1, 0] } })
+/** Crochet : patte tenue devant le visage, côté droit du partenaire, tournée vers le poing qui arrive. */
+const PATTE_CROCHET = porteur({
+  avance: 0.25,
+  R: { pos: [-0.05, 1.45, 0.557], pad: [-0.569, -0.115, 0.814], elbow: [0.5, -1, 0] },
+})
 const PATTE_UPPERCUT = porteur({
   avance: 0.35,
   L: { pos: [-0.03, 1.65, 0.76], pad: [0.245, -0.84, 0.49], elbow: [0.6, -1, -0.2] },
@@ -127,10 +132,16 @@ function pratiquant(keys: Key[]): ActorTrack {
   return { id: 'pratiquant', label: 'Pratiquant', role: 'pratiquant', placement: { pos: [0, 0, 0], yaw: 0 }, keys }
 }
 
+/** Couleur des trajectoires de pied (pivot du talon). */
+const PIVOT = '#5eead4'
+
 /** Pose intermédiaire du trajet, avec une rotation de poing donnée pour une main. */
 function trajet(a: Pose, b: Pose, u: number, main: 'handL' | 'handR', roll: number): Pose {
-  const m = mixPose(a, b, u)
-  return { ...m, [main]: { ...m[main], roll } }
+  return avecRoll(mixPose(a, b, u), main, roll)
+}
+
+function avecRoll(p: Pose, main: 'handL' | 'handR', roll: number): Pose {
+  return { ...p, [main]: { ...p[main], roll } }
 }
 
 // ---------------------------------------------------------------------------
@@ -188,12 +199,13 @@ function garde(c: Ctx): Clip {
 function directAvant(c: Ctx): Clip {
   const g = c.garde
   const impact = pose(g, {
-    hips: { pos: [0.0, 0.87, 0.05], yaw: -38 },
-    chest: { yaw: -42, pitch: 8 },
-    head: { yaw: 30, pitch: 10 },
+    hips: { pos: [0.0, 0.87, 0.06], yaw: -40 },
+    chest: { yaw: -46, pitch: 8 },
+    head: { yaw: 33, pitch: 10 },
     handL: { pos: [0.06, 1.47, 0.76], roll: 88, elbow: [0.4, -1, 0], ...POING },
     handR: { pos: add(g.handR.pos, [0.02, 0, 0.03]) },
-    footR: heel(-0.15, -0.22, 14, -40),
+    footL: pivot(g.footL, -18, 0),
+    footR: pivot(g.footR, -34, 22),
   })
   return {
     id: 'direct-avant',
@@ -214,11 +226,15 @@ function directAvant(c: Ctx): Clip {
     ],
     etapes: [
       texteDepart(c),
-      { t: 0.3, titre: 'Départ', texte: 'Le poing avant part en ligne droite, sans armer ni reculer le bras. L’épaule avant commence à tourner.' },
+      {
+        t: 0.3,
+        titre: 'Départ',
+        texte: 'Le poing avant part en premier, en ligne droite, sans armer. Le pied arrière pousse dans le sol (talon qui se lève) pour lancer le corps vers l’avant.',
+      },
       {
         t: 0.42,
         titre: 'Impact',
-        texte: 'Bras presque tendu, poing tourné paume vers le sol, épaule avant qui protège le menton. L’autre main reste en garde.',
+        texte: 'La hanche et l’épaule avant ont tourné vers la cible pour allonger le coup. Bras presque tendu, paume vers le sol, menton derrière l’épaule avant ; l’autre main reste en garde.',
       },
       texteRetour(c, 0.6, 'Le poing revient en garde par le même chemin, aussi vite qu’il est parti.'),
     ],
@@ -229,12 +245,13 @@ function directAvant(c: Ctx): Clip {
 function directArriere(c: Ctx): Clip {
   const g = c.garde
   const impact = pose(g, {
-    hips: { pos: [0.02, 0.86, 0.07], yaw: 5 },
-    chest: { yaw: 25, pitch: 10 },
-    head: { yaw: -20, pitch: 10 },
+    hips: { pos: [0.03, 0.86, 0.08], yaw: 12 },
+    chest: { yaw: 30, pitch: 10 },
+    head: { yaw: -24, pitch: 10 },
     handL: { pos: add(g.handL.pos, [-0.02, 0.02, -0.1]), roll: 10 },
-    handR: { pos: [-0.04, 1.47, 0.74], roll: 88, elbow: [0.4, -1, 0], ...POING },
-    footR: heel(-0.13, -0.2, 25, -5),
+    handR: { pos: [-0.04, 1.47, 0.75], roll: 88, elbow: [0.4, -1, 0], ...POING },
+    footL: pivot(g.footL, -12, 0),
+    footR: pivot(g.footR, 6, 34),
   })
   return {
     id: 'direct-arriere',
@@ -245,7 +262,9 @@ function directArriere(c: Ctx): Clip {
       pratiquant([
         { t: 0, pose: c.depart },
         { t: 0.25, pose: c.depart },
-        { t: 0.37, pose: trajet(c.depart, impact, 0.5, 'handR', 30), ease: 'in' },
+        // chaîne : pied et bassin d'abord, puis épaules, le poing arrive en dernier
+        { t: 0.33, pose: chaine(c.depart, impact, { pieds: 0.55, bassin: 0.4, buste: 0.2, bras: 0.06 }), ease: 'in' },
+        { t: 0.41, pose: avecRoll(chaine(c.depart, impact, { pieds: 0.95, bassin: 0.85, buste: 0.7, bras: 0.45 }), 'handR', 40), ease: 'linear' },
         { t: 0.48, pose: impact, ease: 'out' },
         { t: 0.58, pose: impact },
         { t: 0.88, pose: g, ease: 'inOut' },
@@ -256,37 +275,46 @@ function directArriere(c: Ctx): Clip {
     etapes: [
       texteDepart(c),
       {
-        t: 0.3,
-        titre: 'Rotation',
-        texte: 'Le pied arrière pivote sur l’avant du pied, talon vers l’extérieur. Les hanches puis les épaules tournent vers l’avant.',
+        t: 0.28,
+        titre: 'Le pied arrière',
+        texte: 'Tout part du sol : le pied arrière pousse et pivote sur l’avant du pied, talon vers l’extérieur, et le genou arrière tourne vers l’intérieur.',
+      },
+      {
+        t: 0.38,
+        titre: 'Hanches puis épaules',
+        texte: 'La hanche arrière avance vers la cible, les épaules suivent : le bras ne fait que transmettre cette rotation. Le poing part en dernier.',
       },
       {
         t: 0.48,
         titre: 'Impact',
-        texte: 'Le poing arrière arrive en ligne droite, paume vers le sol. Le poids passe sur la jambe avant ; la main avant reste en garde, un peu ramenée.',
+        texte: 'Hanches et épaules face à la cible, poing en ligne droite, paume vers le sol. Le poids passe sur la jambe avant ; la main avant reste en garde, un peu ramenée.',
       },
       texteRetour(c, 0.7, 'Les hanches ramènent le bras en garde : on ne laisse pas le bras tendu.'),
     ],
-    traces: [{ acteur: 'pratiquant', membre: 'handR' }],
+    traces: [
+      { acteur: 'pratiquant', membre: 'handR' },
+      { acteur: 'pratiquant', membre: 'footR', couleur: PIVOT },
+    ],
   }
 }
 
 function uppercut(c: Ctx): Clip {
   const g = c.garde
   const charge = pose(g, {
-    hips: { pos: [-0.03, 0.82, 0.02], yaw: -40 },
-    chest: { yaw: -30, pitch: 12, roll: 8 },
-    head: { yaw: 22, pitch: 8 },
+    hips: { pos: [-0.03, 0.82, 0.02], yaw: -42 },
+    chest: { yaw: -32, pitch: 12, roll: 8 },
+    head: { yaw: 24, pitch: 8 },
     handL: { pos: add(g.handL.pos, [0, -0.02, -0.01]) },
     handR: { pos: [-0.13, Math.min(1.24, g.handR.pos[1] - 0.1), 0.22], roll: -55, elbow: [0.1, -1, -0.2], ...POING },
+    footR: pivot(g.footR, -44, 6),
   })
   const impact = pose(g, {
-    hips: { pos: [0.01, 0.89, 0.06], yaw: 0 },
-    chest: { yaw: 18, pitch: 4, roll: -4 },
-    head: { yaw: -15, pitch: 10 },
+    hips: { pos: [0.02, 0.9, 0.06], yaw: 8 },
+    chest: { yaw: 22, pitch: 4, roll: -4 },
+    head: { yaw: -18, pitch: 10 },
     handL: { pos: add(g.handL.pos, [-0.02, 0.02, -0.09]), roll: 10 },
     handR: { pos: [-0.01, 1.52, 0.46], roll: -80, elbow: [0.1, -1, 0], ...POING },
-    footR: heel(-0.13, -0.2, 20, -15),
+    footR: pivot(g.footR, 0, 28),
   })
   return {
     id: 'uppercut',
@@ -298,7 +326,8 @@ function uppercut(c: Ctx): Clip {
         { t: 0, pose: c.depart },
         { t: 0.25, pose: c.depart },
         { t: 0.55, pose: charge, ease: 'inOut' },
-        { t: 0.68, pose: mixPose(charge, impact, 0.5), ease: 'in' },
+        { t: 0.65, pose: chaine(charge, impact, { pieds: 0.6, bassin: 0.5, buste: 0.3, bras: 0.18 }), ease: 'in' },
+        { t: 0.72, pose: chaine(charge, impact, { pieds: 0.95, bassin: 0.9, buste: 0.75, bras: 0.6 }), ease: 'linear' },
         { t: 0.78, pose: impact, ease: 'out' },
         { t: 0.88, pose: impact },
         { t: 1.15, pose: g, ease: 'inOut' },
@@ -314,13 +343,81 @@ function uppercut(c: Ctx): Clip {
         texte: 'Les genoux fléchissent et l’épaule arrière descend légèrement. Le poing reste près du corps, sans partir vers l’arrière.',
       },
       {
+        t: 0.65,
+        titre: 'Poussée',
+        texte: 'Le pied arrière pousse et pivote, talon vers l’extérieur ; les hanches tournent et remontent. C’est cette poussée des jambes qui fait monter le poing.',
+      },
+      {
         t: 0.78,
         titre: 'Impact',
-        texte: 'Les jambes poussent et les hanches tournent : le poing monte vers le menton, coude sous le poing, paume tournée vers soi.',
+        texte: 'Le poing monte vers le menton, coude sous le poing, paume tournée vers soi. Hanches et épaules ont tourné face à la cible.',
       },
       texteRetour(c, 1.0, 'Retour immédiat en garde ; la main avant est restée en protection pendant toute la frappe.'),
     ],
-    traces: [{ acteur: 'pratiquant', membre: 'handR' }],
+    traces: [
+      { acteur: 'pratiquant', membre: 'handR' },
+      { acteur: 'pratiquant', membre: 'footR', couleur: PIVOT },
+    ],
+  }
+}
+
+/** Crochet du bras avant : pivot du pied avant, hanches et épaules tournent d'un bloc. */
+function crochet(c: Ctx): Clip {
+  const g = c.garde
+  const impact = pose(g, {
+    hips: { pos: [0.0, 0.87, 0.03], yaw: -52 },
+    chest: { yaw: -62, pitch: 6 },
+    head: { yaw: 50, pitch: 10 },
+    handL: { pos: [0.15, 1.43, 0.6], roll: 80, elbow: [1, 0.15, 0], ...POING },
+    handR: { pos: add(g.handR.pos, [0.01, 0.01, 0.0]) },
+    footL: pivot(g.footL, -65, 12),
+    footR: pivot(g.footR, -46, 14),
+  })
+  // le coude monte à hauteur du poing, le poing décrit un arc court (sans armer vers l'arrière)
+  const arc = pose(chaine(c.depart, impact, { pieds: 0.9, bassin: 0.8, buste: 0.65, bras: 0 }), {
+    handL: { pos: [0.27, 1.42, 0.5], roll: 60, elbow: [1, 0.1, -0.2], ...POING },
+  })
+  return {
+    id: 'crochet',
+    titre: 'Crochet du bras avant',
+    duree: 1.3,
+    reglages: ['depart', 'hauteur'],
+    acteurs: [
+      pratiquant([
+        { t: 0, pose: c.depart },
+        { t: 0.25, pose: c.depart },
+        { t: 0.33, pose: chaine(c.depart, arc, { pieds: 0.55, bassin: 0.45, buste: 0.3, bras: 0.35 }), ease: 'in' },
+        { t: 0.39, pose: arc, ease: 'linear' },
+        { t: 0.45, pose: impact, ease: 'out' },
+        { t: 0.53, pose: impact },
+        { t: 0.8, pose: g, ease: 'inOut' },
+        { t: 1.3, pose: g },
+      ]),
+      partenaire(PATTE_CROCHET, 1.3),
+    ],
+    etapes: [
+      texteDepart(c, 'Distance courte : le crochet ne se donne pas de loin.'),
+      {
+        t: 0.3,
+        titre: 'Le pied avant',
+        texte: 'Le pied avant pivote sur l’avant du pied, talon vers l’extérieur, et le genou avant tourne vers l’intérieur. Les hanches lancent la rotation.',
+      },
+      {
+        t: 0.39,
+        titre: 'Le coude monte',
+        texte: 'Le coude monte à hauteur du poing, sans armer vers l’arrière. Hanches et épaules tournent d’un bloc ; le bras reste plié et verrouillé.',
+      },
+      {
+        t: 0.45,
+        titre: 'Impact',
+        texte: 'Bras plié à environ 90°, avant-bras parallèle au sol, poing sur le côté de la cible. Le poing arrive en fin de rotation ; l’autre main reste en garde.',
+      },
+      texteRetour(c, 0.65, 'Le bras revient en garde par le même chemin, coude serré contre le corps.'),
+    ],
+    traces: [
+      { acteur: 'pratiquant', membre: 'handL' },
+      { acteur: 'pratiquant', membre: 'footL', couleur: PIVOT },
+    ],
   }
 }
 
@@ -353,6 +450,7 @@ const BUILDERS: Record<string, (c: Ctx) => Clip> = {
   'direct-avant': directAvant,
   'direct-arriere': directArriere,
   uppercut,
+  crochet,
   'enchainement-directs': enchainementDirects,
   'enchainement-direct-direct-uppercut': enchainementTrois,
 }

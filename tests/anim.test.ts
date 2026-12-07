@@ -3,7 +3,7 @@ import { Vector3 } from 'three'
 import { CLIP_IDS, CLIPS, GARDE, getClip } from '../src/anim/clips'
 import { gardeActive, gardePassive, gardeSemiPassive, poseDepart, TYPES_GARDE } from '../src/anim/gardes'
 import { mirrorClip, mirrorPose, samplePose, sequence } from '../src/anim/sample'
-import { DIM, solvePose, twoBone, v } from '../src/anim/skeleton'
+import { DIM, pointBalle, solvePose, twoBone, v } from '../src/anim/skeleton'
 
 const close = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) < eps
 
@@ -187,5 +187,74 @@ describe('gardes paramétrées', () => {
         prev = j
       }
     }
+  })
+})
+
+describe('mécanique des frappes (pivot et rotation)', () => {
+  const keysOf = (id: string, depart: 'passive' | 'semi-passive' | 'active' = 'active') =>
+    getClip(id, { depart, hauteur: 0.5 })!.acteurs.find((a) => a.role === 'pratiquant')!.keys
+  const at = (id: string, t: number) => samplePose(keysOf(id), t)
+
+  it('le pied pivote sur l’avant du pied : la plante reste au sol, le talon tourne', () => {
+    for (const [id, pied, t0, t1] of [
+      ['direct-arriere', 'footR', 0.25, 0.58],
+      ['crochet', 'footL', 0.25, 0.53],
+    ] as const) {
+      const ref = pointBalle(at(id, t0)[pied])
+      let maxEcart = 0
+      for (let t = t0; t <= t1; t += 0.01) {
+        const b = pointBalle(at(id, t)[pied])
+        maxEcart = Math.max(maxEcart, Math.hypot(b[0] - ref[0], b[1] - ref[1], b[2] - ref[2]))
+      }
+      expect(maxEcart, id).toBeLessThan(0.003)
+      // le talon, lui, s'est déplacé
+      const a0 = at(id, t0)[pied].pos
+      const a1 = at(id, t1)[pied].pos
+      expect(Math.hypot(a1[0] - a0[0], a1[2] - a0[2]), id).toBeGreaterThan(0.05)
+    }
+  })
+
+  it('direct arrière : rotation complète du pied arrière, des hanches et des épaules', () => {
+    const g = at('direct-arriere', 0)
+    const i = at('direct-arriere', 0.48)
+    expect(i.footR.yaw! - g.footR.yaw!).toBeGreaterThanOrEqual(40)
+    expect(i.footR.pitch!).toBeGreaterThanOrEqual(30)
+    expect(i.hips.yaw! - g.hips.yaw!).toBeGreaterThanOrEqual(40)
+    expect(i.chest.yaw! - g.chest.yaw!).toBeGreaterThanOrEqual(50)
+  })
+
+  it('chaîne cinétique : le bassin devance les épaules, qui devancent le poing', () => {
+    for (const [id, main, t, tImpact, tDepart] of [
+      ['direct-arriere', 'handR', 0.41, 0.48, 0.25],
+      ['uppercut', 'handR', 0.72, 0.78, 0.55],
+    ] as const) {
+      const a = at(id, tDepart)
+      const b = at(id, tImpact)
+      const m = at(id, t)
+      const prog = (x: number, x0: number, x1: number) => (x - x0) / (x1 - x0)
+      const bassin = prog(m.hips.yaw!, a.hips.yaw!, b.hips.yaw!)
+      const buste = prog(m.chest.yaw!, a.chest.yaw!, b.chest.yaw!)
+      const d = (p: typeof a) => v(p[main].pos)
+      const poing = d(m).distanceTo(d(a)) / d(b).distanceTo(d(a))
+      expect(bassin, id).toBeGreaterThan(buste)
+      expect(buste, id).toBeGreaterThan(poing)
+    }
+  })
+
+  it('crochet : pied avant pivoté, coude à hauteur du poing, trajectoire en arc', () => {
+    const g = at('crochet', 0)
+    const i = at('crochet', 0.45)
+    expect(g.footL.yaw! - i.footL.yaw!).toBeGreaterThanOrEqual(45)
+    expect(g.hips.yaw! - i.hips.yaw!).toBeGreaterThanOrEqual(20)
+    const j = solvePose(i)
+    expect(Math.abs(j.elbowL.y - j.wristL.y)).toBeLessThan(0.08)
+    expect(j.elbowL.y).toBeGreaterThan(j.shoulderL.y - 0.05)
+    const bras = (j.elbowL.clone().sub(j.shoulderL).angleTo(j.wristL.clone().sub(j.elbowL)) * 180) / Math.PI
+    expect(bras).toBeGreaterThan(75)
+    expect(bras).toBeLessThan(110)
+    // le poing passe par l'extérieur avant de revenir vers la cible
+    let maxX = -Infinity
+    for (let t = 0.25; t <= 0.45; t += 0.01) maxX = Math.max(maxX, solvePose(at('crochet', t)).wristL.x)
+    expect(maxX).toBeGreaterThan(j.wristL.x + 0.08)
   })
 })

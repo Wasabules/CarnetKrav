@@ -7,7 +7,7 @@ import { GardeReglage } from '../components/GardeReglage'
 import { gardeDe, setGarde, useProgression } from '../progress/store'
 import { currentStep, mirrorClip, tracePoints } from '../anim/sample'
 import type { Clip } from '../anim/types'
-import { Mannequin, PALETTES } from './Mannequin'
+import { COULEUR_AXE_BASSIN, COULEUR_AXE_EPAULES, Mannequin, PALETTES } from './Mannequin'
 import { Playback } from './playback'
 
 export type CamPreset = 'trois-quarts' | 'profil' | 'face' | 'dessus' | 'pratiquant'
@@ -15,8 +15,8 @@ export type CamPreset = 'trois-quarts' | 'profil' | 'face' | 'dessus' | 'pratiqu
 const CAMS: Record<CamPreset, { label: string; pos: [number, number, number]; target: [number, number, number] }> = {
   'trois-quarts': { label: '3/4', pos: [3.1, 1.6, 2.25], target: [0, 0.98, 0.6] },
   profil: { label: 'Profil', pos: [3.3, 1.2, 0.65], target: [0, 0.98, 0.65] },
-  face: { label: 'Face', pos: [0.9, 1.4, 3.5], target: [0, 1.0, 0.3] },
-  dessus: { label: 'Dessus', pos: [0.01, 4.3, 0.65], target: [0, 0.9, 0.65] },
+  face: { label: 'Face', pos: [0.9, 1.5, 3.5], target: [0, 1.0, 0.3] },
+  dessus: { label: 'Dessus', pos: [0.01, 3.7, 0.6], target: [0, 0.9, 0.6] },
   pratiquant: { label: 'Mes yeux', pos: [-0.35, 1.78, -1.05], target: [0.1, 1.3, 1.2] },
 }
 
@@ -57,7 +57,7 @@ class WebGLBoundary extends Component<{ children: ReactNode }, { erreur: boolean
 interface Props {
   clipId: string
   ceinture?: string
-  initial?: { t?: number; cam?: CamPreset; pause?: boolean; miroir?: boolean; garde?: Partial<GardeConfig> }
+  initial?: { t?: number; cam?: CamPreset; pause?: boolean; miroir?: boolean; axes?: boolean; garde?: Partial<GardeConfig> }
 }
 
 export default function Viewer({ clipId, ceinture, initial }: Props) {
@@ -87,6 +87,7 @@ function ViewerClip({
   const [miroir, setMiroir] = useState(initial?.miroir ?? false)
   const [partenaire, setPartenaire] = useState(true)
   const [trace, setTrace] = useState(true)
+  const [axes, setAxes] = useState(initial?.axes ?? true)
   const [cam, setCam] = useState<CamPreset>(initial?.cam ?? 'trois-quarts')
 
   const shown = useMemo(() => (miroir ? mirrorClip(clip) : clip), [clip, miroir])
@@ -99,7 +100,12 @@ function ViewerClip({
   const aPartenaire = shown.acteurs.some((a) => a.role === 'partenaire')
 
   const traces = useMemo(
-    () => (shown.traces ?? []).map((tr) => ({ key: `${tr.acteur}-${tr.membre}`, points: tracePoints(shown, tr.acteur, tr.membre) })),
+    () =>
+      (shown.traces ?? []).map((tr) => ({
+        key: `${tr.acteur}-${tr.membre}`,
+        couleur: tr.couleur ?? '#f2b33d',
+        points: tracePoints(shown, tr.acteur, tr.membre),
+      })),
     [shown],
   )
 
@@ -153,11 +159,13 @@ function ViewerClip({
                   playback={playback}
                   palette={PALETTES[a.role]}
                   ceinture={a.role === 'pratiquant' ? ceinture : undefined}
+                  axes={axes && a.role === 'pratiquant'}
+                  fantome={cam === 'face' && a.role === 'partenaire'}
                 />
               ))}
             {trace &&
               traces.map((tr) => (
-                <Line key={tr.key} points={tr.points} color="#f2b33d" lineWidth={2.5} transparent opacity={0.85} />
+                <Line key={tr.key} points={tr.points} color={tr.couleur} lineWidth={2.5} transparent opacity={0.85} />
               ))}
             <Camera preset={cam} solo={!aPartenaire || !partenaire} />
           </Canvas>
@@ -230,6 +238,12 @@ function ViewerClip({
               <input type="checkbox" checked={trace} onChange={(e) => setTrace(e.target.checked)} /> Trajectoire
             </label>
           )}
+          <label title="Ligne des hanches (orange) et des épaules (turquoise), avec un repère vers l’avant">
+            <input type="checkbox" checked={axes} onChange={(e) => setAxes(e.target.checked)} /> Rotations
+            <span className="legende-axes" aria-hidden="true">
+              <span style={{ background: COULEUR_AXE_BASSIN }} /> hanches <span style={{ background: COULEUR_AXE_EPAULES }} /> épaules
+            </span>
+          </label>
         </div>
       </div>
     </div>
