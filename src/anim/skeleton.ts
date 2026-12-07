@@ -71,10 +71,13 @@ export interface Joints {
   elbowL: Vector3
   wristL: Vector3
   qFistL: Quaternion
+  /** Ouverture de la main gauche (0 = poing, 1 = main ouverte). */
+  ouvertureL: number
   shoulderR: Vector3
   elbowR: Vector3
   wristR: Vector3
   qFistR: Quaternion
+  ouvertureR: number
   hipL: Vector3
   kneeL: Vector3
   ankleL: Vector3
@@ -88,17 +91,29 @@ export interface Joints {
 }
 
 const UP = new Vector3(0, 1, 0)
+const FWD = new Vector3(0, 0, 1)
+const SIDE = new Vector3(1, 0, 0)
 
-/** Orientation du poing : axe Z = direction de l'avant-bras, axe Y = côté pouce. */
-function fistQuat(elbow: Vector3, wrist: Vector3, qChest: Quaternion, roll: number, side: 1 | -1) {
+/**
+ * Orientation de la main : axe Z = direction de l'avant-bras, axe Y = côté pouce.
+ * Avec roll = 0 : pouce en haut quand l'avant-bras est horizontal, pouce vers l'avant
+ * quand le bras pend le long du corps. La référence « haut − s·avant » varie
+ * continûment avec l'avant-bras : pas de saut quand la main monte depuis le bas.
+ * `poignet` plie la main vers le dos (doigts relevés, paume présentée).
+ */
+function fistQuat(elbow: Vector3, wrist: Vector3, qChest: Quaternion, roll: number, poignet: number, side: 1 | -1) {
   const z = wrist.clone().sub(elbow).normalize()
-  let ref = UP.clone().applyQuaternion(qChest)
-  if (Math.abs(ref.dot(z)) > 0.85) ref = new Vector3(0, 0, -1).applyQuaternion(qChest)
+  const up = UP.clone().applyQuaternion(qChest)
+  const s = up.dot(z)
+  let ref = up.sub(FWD.clone().applyQuaternion(qChest).multiplyScalar(s))
+  if (ref.lengthSq() < 1e-8 || Math.abs(ref.clone().normalize().dot(z)) > 0.98) ref = SIDE.clone().applyQuaternion(qChest)
   const y = ref.sub(z.clone().multiplyScalar(ref.dot(z))).normalize()
   // Pronation positive pour les deux mains : le pouce tourne vers l'intérieur du corps.
   y.applyAxisAngle(z, roll * D2R * side)
   const x = new Vector3().crossVectors(y, z)
-  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z))
+  const q = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z))
+  if (poignet) q.multiply(new Quaternion().setFromAxisAngle(UP, poignet * D2R * side))
+  return q
 }
 
 function solveArm(
@@ -112,9 +127,9 @@ function solveArm(
     .clone()
     .add(new Vector3(hint[0] * side, hint[1], hint[2]).normalize().applyQuaternion(qChest))
   const { mid, end } = twoBone(shoulder, v(hand.pos), DIM.upperArm, DIM.foreArm, pole)
-  const qFist = fistQuat(mid, end, qChest, hand.roll ?? 0, side)
+  const qFist = fistQuat(mid, end, qChest, hand.roll ?? 0, hand.poignet ?? 0, side)
   const pad = hand.pad ? { pos: end.clone(), normal: v(hand.pad).normalize() } : undefined
-  return { elbow: mid, wrist: end, qFist, pad }
+  return { elbow: mid, wrist: end, qFist, pad, ouverture: hand.ouverte ?? 0 }
 }
 
 function solveLeg(side: 1 | -1, hip: Vector3, foot: Pose['footL'], qHips: Quaternion) {
@@ -172,10 +187,12 @@ export function solvePose(p: Pose): Joints {
     elbowL: armL.elbow,
     wristL: armL.wrist,
     qFistL: armL.qFist,
+    ouvertureL: armL.ouverture,
     shoulderR,
     elbowR: armR.elbow,
     wristR: armR.wrist,
     qFistR: armR.qFist,
+    ouvertureR: armR.ouverture,
     hipL,
     kneeL: legL.knee,
     ankleL: legL.ankle,

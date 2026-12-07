@@ -27,6 +27,10 @@ export interface HandPose {
   elbow?: Vec3
   /** Normale d'une patte d'ours tenue par cette main (repère acteur). */
   pad?: Vec3
+  /** 0 = poing fermé (par défaut), 1 = main ouverte. */
+  ouverte?: number
+  /** Extension du poignet en degrés : positif = doigts vers le dos de la main (paume qui se présente). */
+  poignet?: number
 }
 
 export interface FootPose {
@@ -90,4 +94,6 @@ export interface Clip {
   etapes: Step[]
   /** Trajectoires à dessiner (ex. poing qui frappe). */
   traces?: Trace[]
+  /** Réglages de garde qui changent ce clip (affichés dans le lecteur). */
+  reglages?: ('depart' | 'hauteur')[]
 }

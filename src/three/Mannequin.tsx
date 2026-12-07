@@ -40,6 +40,7 @@ function at(o: Object3D | null, p: Vector3, q?: Quaternion, offset?: Vector3) {
 }
 
 const FIST_OFFSET = new Vector3(0, 0, 0.055)
+const PALM_OFFSET = new Vector3(0, 0, 0.085)
 const FOOT_OFFSET = new Vector3(0, -0.05, 0.06)
 const CHEST_OFFSET = new Vector3(0, -0.14, 0)
 const VISOR_OFFSET = new Vector3(0, 0.01, 0.085)
@@ -65,6 +66,7 @@ function apply(r: Refs, j: Joints) {
     const el = s === 'L' ? j.elbowL : j.elbowR
     const wr = s === 'L' ? j.wristL : j.wristR
     const qf = s === 'L' ? j.qFistL : j.qFistR
+    const ouverte = (s === 'L' ? j.ouvertureL : j.ouvertureR) > 0.5
     const hip = s === 'L' ? j.hipL : j.hipR
     const kn = s === 'L' ? j.kneeL : j.kneeR
     const an = s === 'L' ? j.ankleL : j.ankleR
@@ -75,6 +77,9 @@ function apply(r: Refs, j: Joints) {
     at(r[`elbow${s}`], el)
     at(r[`shoulder${s}`], sh)
     at(r[`fist${s}`], wr, qf, FIST_OFFSET)
+    at(r[`palm${s}`], wr, qf, PALM_OFFSET)
+    if (r[`fist${s}`]) r[`fist${s}`]!.visible = !ouverte
+    if (r[`palm${s}`]) r[`palm${s}`]!.visible = ouverte
     between(r[`thigh${s}`], hip, kn)
     between(r[`shin${s}`], kn, an)
     at(r[`knee${s}`], kn)
@@ -147,6 +152,11 @@ export function Mannequin({ track, playback, palette, ceinture }: Props) {
       </mesh>
       <group ref={set(`fist${s}`)}>
         <RoundedBox args={[0.075, 0.09, 0.1]} radius={0.025} smoothness={3} castShadow>
+          {sombre}
+        </RoundedBox>
+      </group>
+      <group ref={set(`palm${s}`)} visible={false}>
+        <RoundedBox args={[0.032, 0.085, 0.17]} radius={0.014} smoothness={3} castShadow>
           {sombre}
         </RoundedBox>
       </group>

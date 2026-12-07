@@ -961,3 +961,66 @@ select,
   color: var(--muted);
   text-align: center;
 }
+
+/* ---------- réglage de la garde ---------- */
+.garde-reglage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.2rem;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.garde-ligne {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.garde-label {
+  font-size: 0.82rem;
+  color: var(--muted);
+  min-width: 4.5rem;
+}
+.garde-hauteur {
+  display: flex;
+  flex-direction: column;
+  width: 220px;
+}
+.garde-hauteur input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.garde-reperes {
+  display: flex;
+  justify-content: space-between;
+}
+.garde-reperes button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.72rem;
+  padding: 0;
+  cursor: pointer;
+}
+.garde-reperes button.on {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* lecteur sur téléphone : la barre de lecture passe sur sa propre ligne */
+.viewer-controls .btn {
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .viewer-controls .row:first-child {
+    flex-wrap: wrap;
+  }
+  .viewer-controls .scrub {
+    order: 10;
+    flex-basis: 100%;
+  }
+}

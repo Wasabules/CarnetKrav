@@ -31,6 +31,8 @@ function lerpHand(a: HandPose, b: HandPose, u: number): HandPose {
     roll: lerpN(a.roll, b.roll, u),
     elbow: lerpV(a.elbow ?? DEFAULT_ELBOW, b.elbow ?? DEFAULT_ELBOW, u),
     pad: a.pad && b.pad ? lerpV(a.pad, b.pad, u) : u < 0.5 ? a.pad : b.pad,
+    ouverte: lerpN(a.ouverte, b.ouverte, u),
+    poignet: lerpN(a.poignet, b.poignet, u),
   }
 }
 

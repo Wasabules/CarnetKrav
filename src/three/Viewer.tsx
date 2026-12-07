@@ -2,6 +2,9 @@ import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore, 
 import { Canvas, useFrame } from '@react-three/fiber'
 import { CameraControls, Grid, Line } from '@react-three/drei'
 import { getClip } from '../anim/clips'
+import { isGardeConfig, type GardeConfig } from '../anim/gardes'
+import { GardeReglage } from '../components/GardeReglage'
+import { gardeDe, setGarde, useProgression } from '../progress/store'
 import { currentStep, mirrorClip, tracePoints } from '../anim/sample'
 import type { Clip } from '../anim/types'
 import { Mannequin, PALETTES } from './Mannequin'
@@ -54,16 +57,33 @@ class WebGLBoundary extends Component<{ children: ReactNode }, { erreur: boolean
 interface Props {
   clipId: string
   ceinture?: string
-  initial?: { t?: number; cam?: CamPreset; pause?: boolean; miroir?: boolean }
+  initial?: { t?: number; cam?: CamPreset; pause?: boolean; miroir?: boolean; garde?: Partial<GardeConfig> }
 }
 
 export default function Viewer({ clipId, ceinture, initial }: Props) {
-  const clip = getClip(clipId)
+  const enregistree = gardeDe(useProgression())
+  // Une garde passée dans l'adresse (captures, liens partagés) prime sur la garde enregistrée.
+  const [locale, setLocale] = useState<GardeConfig | undefined>(() => {
+    const g = { ...enregistree, ...initial?.garde }
+    return initial?.garde && isGardeConfig(g) ? g : undefined
+  })
+  const garde = locale ?? enregistree
+  const changerGarde = (g: GardeConfig) => {
+    setLocale(undefined)
+    setGarde(g)
+  }
+  const clip = useMemo(() => getClip(clipId, garde), [clipId, garde])
   if (!clip) return <div className="viewer-erreur">Animation introuvable : {clipId}</div>
-  return <ViewerClip clip={clip} ceinture={ceinture} initial={initial} />
+  return <ViewerClip clip={clip} ceinture={ceinture} initial={initial} garde={garde} onGarde={changerGarde} />
 }
 
-function ViewerClip({ clip, ceinture, initial }: { clip: Clip } & Omit<Props, 'clipId'>) {
+function ViewerClip({
+  clip,
+  ceinture,
+  initial,
+  garde,
+  onGarde,
+}: { clip: Clip; garde: GardeConfig; onGarde: (g: GardeConfig) => void } & Omit<Props, 'clipId'>) {
   const [miroir, setMiroir] = useState(initial?.miroir ?? false)
   const [partenaire, setPartenaire] = useState(true)
   const [trace, setTrace] = useState(true)
@@ -72,8 +92,8 @@ function ViewerClip({ clip, ceinture, initial }: { clip: Clip } & Omit<Props, 'c
   const shown = useMemo(() => (miroir ? mirrorClip(clip) : clip), [clip, miroir])
   const playback = useMemo(
     () => new Playback(clip.duree, initial?.t ?? 0, !(initial?.pause ?? initial?.t !== undefined)),
-    // une nouvelle lecture seulement quand le clip change
-    [clip],
+    // nouvelle lecture seulement quand on change de technique (pas quand on règle la garde)
+    [clip.id, clip.duree],
   )
   const snap = useSyncExternalStore(playback.subscribe, playback.getSnapshot)
   const aPartenaire = shown.acteurs.some((a) => a.role === 'partenaire')
@@ -193,6 +213,9 @@ function ViewerClip({ clip, ceinture, initial }: { clip: Clip } & Omit<Props, 'c
             ))}
           </div>
         </div>
+        {clip.reglages && clip.reglages.length > 0 && (
+          <GardeReglage value={garde} onChange={onGarde} depart={clip.reglages.includes('depart')} />
+        )}
         <div className="row wrap toggles">
           <label>
             <input type="checkbox" checked={miroir} onChange={(e) => setMiroir(e.target.checked)} /> Gaucher (garde inversée)

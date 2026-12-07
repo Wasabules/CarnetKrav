@@ -1,8 +1,20 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { exigencesOf, ORGANISATIONS, REFERENTIEL_BY_ID, REFERENTIELS, TECHNIQUES_BY_ID } from '../data'
+import { hauteurTexte, TYPE_GARDE_BY_ID } from '../anim/gardes'
+import { GardeReglage } from '../components/GardeReglage'
 import { Belt, ProgressBar } from '../components/ui'
-import { avancement, exportJSON, importJSON, reset, setParcours, STATUTS, useProgression } from '../progress/store'
+import {
+  avancement,
+  exportJSON,
+  gardeDe,
+  importJSON,
+  reset,
+  setGarde,
+  setParcours,
+  STATUTS,
+  useProgression,
+} from '../progress/store'
 
 export default function ProgressionPage() {
   const p = useProgression()
@@ -78,6 +90,18 @@ export default function ProgressionPage() {
             })}
           </ul>
         )}
+      </section>
+
+      <section className="card">
+        <h2>Ma garde</h2>
+        <p className="muted small">
+          Les démonstrations 3D partent de cette position et reviennent dans votre garde active. Réglez-la comme on vous l’enseigne en club.
+        </p>
+        <GardeReglage value={gardeDe(p)} onChange={setGarde} />
+        <p className="small">
+          <strong>{TYPE_GARDE_BY_ID[gardeDe(p).depart].nom}</strong> — {TYPE_GARDE_BY_ID[gardeDe(p).depart].resume}{' '}
+          {gardeDe(p).depart === 'active' ? 'Poings' : 'Après la frappe, garde active avec les poings'} {hauteurTexte(gardeDe(p).hauteur)}.
+        </p>
       </section>
 
       <section className="card">

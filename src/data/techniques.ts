@@ -17,7 +17,7 @@ export const TECHNIQUES: Technique[] = [
       { org: 'en', nom: 'Passive stance' },
     ],
     resume:
-      'Position debout naturelle, bras le long du corps, sans garde : celle dans laquelle on est surpris dans la rue. Les « coups donnés sans appel » partent de là.',
+      'Position debout naturelle, bras le long du corps, sans garde : celle dans laquelle on est surpris dans la rue. Souvent appelée « garde passive » en club. Les « coups donnés sans appel » partent de là : choisissez le départ « Passive » dans les démos 3D.',
     pointsCles: [
       'Ne rien laisser paraître : la réaction part sans geste préparatoire.',
       'Genoux déverrouillés pour pouvoir partir immédiatement.',
@@ -36,16 +36,19 @@ export const TECHNIQUES: Technique[] = [
       { org: 'en', nom: 'Fighting stance' },
     ],
     resume:
-      'La position de départ de presque toutes les techniques debout : stable, mobile, mains hautes pour protéger le visage.',
+      'La position de départ de presque toutes les techniques debout. En club, on distingue souvent la garde passive (position neutre), semi-passive (mains ouvertes) et active (poings fermés).',
     execution: [
       'Pieds écartés d’environ la largeur des épaules, pied gauche devant pour un droitier.',
       'Pied avant tourné vers l’adversaire, pied arrière en diagonale, talon arrière légèrement décollé.',
       'Genoux souples, poids réparti sur les deux jambes.',
-      'Mains à hauteur du visage, coudes près du corps, menton rentré.',
+      'Garde active : poings fermés, coudes près du corps, menton rentré. Selon les clubs, les poings se placent à hauteur des épaules ou du visage.',
+      'Garde semi-passive : pieds légèrement décalés, mains ouvertes devant la poitrine, paumes vers l’avant.',
     ],
     pointsCles: [
       'Le corps est légèrement de trois quarts : moins de cibles exposées, mais les deux mains restent utilisables.',
       'On doit pouvoir avancer, reculer et pivoter sans réajuster les pieds.',
+      'Réglez la hauteur des poings dans la démo 3D comme on vous l’enseigne : toutes les frappes partent de cette garde et y reviennent.',
+      'La garde semi-passive protège le visage sans paraître agressive : elle laisse une chance de calmer la situation.',
     ],
     erreurs: [
       'Pieds sur une même ligne (comme sur une poutre) : on perd l’équilibre latéral.',

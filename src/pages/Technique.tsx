@@ -2,9 +2,18 @@ import { lazy, Suspense } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { apparitions, CATEGORIES, ORGANISATIONS, PARCOURS_BASE, TECHNIQUES_BY_ID } from '../data'
 import { Avertissement, Belt, OrgBadge, StatutPicker } from '../components/ui'
+import type { GardeConfig, GardeType } from '../anim/gardes'
 import type { CamPreset } from '../three/Viewer'
 
 const Viewer = lazy(() => import('../three/Viewer'))
+
+/** Garde imposée par l'adresse (?depart=semi-passive&h=0.5), pour partager ou vérifier une démo. */
+function gardeParam(sp: URLSearchParams): Partial<GardeConfig> | undefined {
+  const depart = sp.get('depart') as GardeType | null
+  const h = sp.get('h')
+  if (!depart && h === null) return undefined
+  return { ...(depart ? { depart } : {}), ...(h !== null ? { hauteur: Number(h) } : {}) }
+}
 
 function Liste({ titre, items, className }: { titre: string; items?: string[]; className?: string }) {
   if (!items?.length) return null
@@ -49,6 +58,7 @@ export default function TechniquePage() {
               t: tParam !== null ? Number(tParam) : undefined,
               cam: (sp.get('cam') as CamPreset | null) ?? undefined,
               miroir: sp.get('miroir') === '1',
+              garde: gardeParam(sp),
             }}
           />
         </Suspense>

@@ -1,0 +1,166 @@
+import type { FootPose, HandPose, Pose, Vec3 } from './types'
+
+/*
+ * Gardes paramétrées.
+ *
+ * Les programmes officiels parlent de « position neutre » et de « position de garde »
+ * (FEKM) ou de « position équilibrée de combat » (FFK). Les clubs disent souvent
+ * garde passive, semi-passive et active (vocabulaire hérité de l'anglais
+ * « passive / semi-passive stance »). La hauteur des poings varie selon les clubs :
+ * elle est réglable, et toutes les frappes partent de la garde choisie puis y reviennent.
+ *
+ * Pratiquant droitier en garde « orthodoxe » : pied gauche et main gauche devant.
+ */
+
+export type GardeType = 'passive' | 'semi-passive' | 'active'
+
+export interface GardeConfig {
+  /** Position dans laquelle on se trouve quand la technique commence. */
+  depart: GardeType
+  /** Hauteur des poings en garde active : 0 = poitrine, 0,5 = épaules, 1 = visage. */
+  hauteur: number
+}
+
+export const GARDE_DEFAUT: GardeConfig = { depart: 'active', hauteur: 0.5 }
+
+export const TYPES_GARDE: { id: GardeType; nom: string; court: string; officiel: string; resume: string }[] = [
+  {
+    id: 'passive',
+    nom: 'Garde passive (position neutre)',
+    court: 'Passive',
+    officiel: 'FEKM et FFK : « position neutre »',
+    resume: 'Debout, détendu, mains basses : la situation de surprise, sans aucun signe de préparation.',
+  },
+  {
+    id: 'semi-passive',
+    nom: 'Garde semi-passive',
+    court: 'Semi-passive',
+    officiel: 'Terme de club, absent des programmes officiels',
+    resume: 'Mains ouvertes devant la poitrine, paumes vers l’avant : on se protège sans paraître agressif.',
+  },
+  {
+    id: 'active',
+    nom: 'Garde active',
+    court: 'Active',
+    officiel: 'FEKM : « position de garde générale » ; FFK : « position équilibrée de combat »',
+    resume: 'Poings fermés, garde montée : prêt à frapper et à se défendre.',
+  },
+]
+
+export const TYPE_GARDE_BY_ID = Object.fromEntries(TYPES_GARDE.map((t) => [t.id, t])) as Record<GardeType, (typeof TYPES_GARDE)[number]>
+
+export function isGardeConfig(x: unknown): x is GardeConfig {
+  if (!x || typeof x !== 'object') return false
+  const g = x as GardeConfig
+  return TYPES_GARDE.some((t) => t.id === g.depart) && typeof g.hauteur === 'number' && g.hauteur >= 0 && g.hauteur <= 1
+}
+
+/** « à hauteur des épaules », etc. (repère le plus proche). */
+export function hauteurTexte(h: number): string {
+  if (h < 0.25) return 'à hauteur de la poitrine'
+  if (h < 0.75) return 'à hauteur des épaules'
+  return 'à hauteur du visage'
+}
+
+export function hauteurCourt(h: number): string {
+  if (h < 0.25) return 'Poitrine'
+  if (h < 0.75) return 'Épaules'
+  return 'Visage'
+}
+
+// ---------------------------------------------------------------------------
+// Outils de construction de poses
+// ---------------------------------------------------------------------------
+
+export type PoseOverride = {
+  hips?: Partial<Pose['hips']>
+  chest?: Partial<Pose['chest']>
+  head?: Partial<NonNullable<Pose['head']>>
+  handL?: Partial<HandPose>
+  handR?: Partial<HandPose>
+  footL?: Partial<FootPose>
+  footR?: Partial<FootPose>
+}
+
+/** Copie d'une pose avec quelques valeurs remplacées. */
+export function pose(base: Pose, o: PoseOverride = {}): Pose {
+  return {
+    hips: { ...base.hips, ...o.hips },
+    chest: { ...base.chest, ...o.chest },
+    head: { ...base.head, ...o.head },
+    handL: { ...base.handL, ...o.handL },
+    handR: { ...base.handR, ...o.handR },
+    footL: { ...base.footL, ...o.footL },
+    footR: { ...base.footR, ...o.footR },
+  }
+}
+
+/** Hauteur de cheville qui garde la plante du pied au sol quand le talon se lève. */
+export function heel(x: number, z: number, pitch: number, yaw: number): FootPose {
+  const p = (pitch * Math.PI) / 180
+  return { pos: [x, 0.08 * Math.cos(p) + 0.13 * Math.sin(p), z], pitch, yaw }
+}
+
+export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+
+const clamp01 = (h: number) => Math.min(1, Math.max(0, h))
+const lerp = (a: number, b: number, u: number) => a + (b - a) * u
+
+/** Interpolation par morceaux entre trois repères : h = 0, 0,5 et 1. */
+function trois(h: number, bas: Vec3, milieu: Vec3, haut: Vec3): Vec3 {
+  const [a, b, u] = h <= 0.5 ? [bas, milieu, h / 0.5] : [milieu, haut, (h - 0.5) / 0.5]
+  return [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)]
+}
+
+// ---------------------------------------------------------------------------
+// Les trois gardes
+// ---------------------------------------------------------------------------
+
+/** Garde passive / position neutre : debout, détendu, mains basses et ouvertes. */
+export function gardePassive(): Pose {
+  return {
+    hips: { pos: [0, 1.0, 0], yaw: 0 },
+    chest: { yaw: 0, pitch: 2 },
+    head: { yaw: 0, pitch: 3 },
+    handL: { pos: [0.225, 0.97, 0.06], roll: 0, elbow: [0.15, 0, -1], ouverte: 1 },
+    handR: { pos: [-0.225, 0.97, 0.06], roll: 0, elbow: [0.15, 0, -1], ouverte: 1 },
+    footL: { pos: [0.13, 0.08, 0.01], yaw: 8 },
+    footR: { pos: [-0.13, 0.08, 0.01], yaw: -8 },
+  }
+}
+
+/** Garde semi-passive : petit décalage des pieds, mains ouvertes devant la poitrine. */
+export function gardeSemiPassive(): Pose {
+  return {
+    hips: { pos: [-0.01, 0.9, 0], yaw: -20 },
+    chest: { yaw: -14, pitch: 5 },
+    head: { yaw: 10, pitch: 4 },
+    handL: { pos: [0.14, 1.27, 0.42], roll: 90, elbow: [0.2, -1, 0.3], ouverte: 1, poignet: 60 },
+    handR: { pos: [-0.09, 1.27, 0.36], roll: 90, elbow: [0.2, -1, 0.3], ouverte: 1, poignet: 60 },
+    footL: { pos: [0.12, 0.08, 0.17], yaw: -10 },
+    footR: heel(-0.14, -0.15, 6, -30),
+  }
+}
+
+/**
+ * Garde active (position de garde générale) : poings fermés, coudes bas.
+ * `hauteur` : 0 = poings à hauteur de poitrine, 0,5 = des épaules, 1 = du visage.
+ */
+export function gardeActive(hauteur: number): Pose {
+  const h = clamp01(hauteur)
+  return {
+    hips: { pos: [-0.01, 0.88, 0], yaw: -30 },
+    chest: { yaw: -22, pitch: 8 },
+    head: { yaw: 16, pitch: lerp(10, 8, h) },
+    handL: { pos: trois(h, [0.13, 1.25, 0.38], [0.12, 1.37, 0.4], [0.1, 1.48, 0.36]), roll: 15, elbow: [0.15, -1, 0.35] },
+    handR: { pos: trois(h, [-0.08, 1.25, 0.28], [-0.09, 1.37, 0.27], [-0.1, 1.5, 0.22]), roll: 15, elbow: [0.15, -1, 0.3] },
+    footL: { pos: [0.12, 0.08, 0.24], yaw: -15 },
+    footR: heel(-0.15, -0.22, 10, -40),
+  }
+}
+
+export function poseDepart(c: GardeConfig): Pose {
+  if (c.depart === 'passive') return gardePassive()
+  if (c.depart === 'semi-passive') return gardeSemiPassive()
+  return gardeActive(c.hauteur)
+}

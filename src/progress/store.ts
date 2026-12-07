@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { GARDE_DEFAUT, isGardeConfig, type GardeConfig } from '../anim/gardes'
 import type { Statut } from '../data/types'
 
 /*
@@ -20,6 +21,8 @@ export interface Progression {
   exigences: Record<string, Statut>
   techniques: Record<string, Statut>
   notes: Record<string, string>
+  /** Réglages personnels : la garde utilisée dans toutes les démonstrations. */
+  preferences?: { garde?: GardeConfig }
   majLe?: string
 }
 
@@ -97,6 +100,16 @@ export function setNote(id: string, texte: string) {
   if (texte.trim()) notes[id] = texte
   else delete notes[id]
   commit({ ...state, notes })
+}
+
+export function setGarde(garde: GardeConfig) {
+  commit({ ...state, preferences: { ...state.preferences, garde } })
+}
+
+/** Garde enregistrée, ou garde par défaut (garde active, poings à hauteur des épaules). */
+export function gardeDe(p: Progression): GardeConfig {
+  const g = p.preferences?.garde
+  return isGardeConfig(g) ? g : GARDE_DEFAUT
 }
 
 export function exportJSON(): string {
