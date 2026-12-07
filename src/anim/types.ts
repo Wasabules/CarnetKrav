@@ -1,0 +1,93 @@
+/**
+ * Format des animations : des poses clés interpolées (approche « GrappleMap »).
+ *
+ * Toutes les positions sont en mètres, dans le repère de l'acteur :
+ *   +Y vers le haut, +Z vers l'avant (là où regarde l'acteur), +X vers SA GAUCHE.
+ * Les angles sont en degrés.
+ *   - yaw   : rotation autour de Y (positif = tourne vers sa gauche)
+ *   - pitch : rotation autour de X (positif = penche vers l'avant / pointe vers le bas)
+ *   - roll  : rotation autour de Z (positif = s'incline vers sa droite)
+ *
+ * Les mains et les pieds sont des cibles : bras et jambes sont résolus par
+ * cinématique inverse à deux segments (épaule-coude-poignet, hanche-genou-cheville).
+ */
+export type Vec3 = [number, number, number]
+
+export type Ease = 'linear' | 'inOut' | 'out' | 'in'
+
+export interface HandPose {
+  /** Position du poignet (repère acteur). */
+  pos: Vec3
+  /**
+   * Rotation de l'avant-bras, indépendante du côté : 0 = poing vertical (pouce en haut),
+   * 90 = pronation (paume vers le sol), -90 = supination (paume vers le haut / vers soi).
+   */
+  roll?: number
+  /** Direction indicative du coude dans le repère du buste : [extérieur, haut, avant]. */
+  elbow?: Vec3
+  /** Normale d'une patte d'ours tenue par cette main (repère acteur). */
+  pad?: Vec3
+}
+
+export interface FootPose {
+  /** Position de la cheville (repère acteur). */
+  pos: Vec3
+  /** Orientation de la pointe du pied (0 = vers l'avant). */
+  yaw?: number
+  /** Talon levé : positif = pointe vers le bas. */
+  pitch?: number
+}
+
+export interface Pose {
+  hips: { pos: Vec3; yaw?: number; pitch?: number; roll?: number }
+  /** Orientation du buste, exprimée dans le repère de l'acteur (pas relative au bassin). */
+  chest: { yaw?: number; pitch?: number; roll?: number }
+  /** Orientation de la tête, relative au buste. */
+  head?: { yaw?: number; pitch?: number }
+  handL: HandPose
+  handR: HandPose
+  footL: FootPose
+  footR: FootPose
+}
+
+export interface Key {
+  t: number
+  pose: Pose
+  /** Courbe d'accélération du segment qui ARRIVE sur cette clé. */
+  ease?: Ease
+}
+
+export type Role = 'pratiquant' | 'partenaire'
+
+export interface ActorTrack {
+  id: string
+  label: string
+  role: Role
+  /** Placement de l'acteur dans la scène : position au sol et orientation. */
+  placement: { pos: Vec3; yaw: number }
+  keys: Key[]
+}
+
+export interface Step {
+  t: number
+  titre: string
+  texte: string
+}
+
+export type Membre = 'handL' | 'handR' | 'footL' | 'footR'
+
+export interface Trace {
+  acteur: string
+  membre: Membre
+}
+
+export interface Clip {
+  id: string
+  titre: string
+  duree: number
+  acteurs: ActorTrack[]
+  /** Étapes commentées pour le mode pas à pas. */
+  etapes: Step[]
+  /** Trajectoires à dessiner (ex. poing qui frappe). */
+  traces?: Trace[]
+}

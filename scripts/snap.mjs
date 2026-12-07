@@ -1,0 +1,59 @@
+// Captures d'écran de contrôle (pages et poses 3D) avec Chrome headless.
+// Usage : npm run build && npx vite preview --port 4173 &  puis  npm run snap [url] [scénario]
+// Les images sont écrites dans snaps/ (ignoré par git).
+import { chromium } from 'playwright-core'
+import { mkdirSync } from 'node:fs'
+
+const BASE = process.argv[2] ?? 'http://localhost:4173/'
+const ONLY = process.argv[3]
+const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome'
+
+const SHOTS = [
+  { name: 'accueil-mobile', path: '#/', mobile: true },
+  { name: 'frise-fekm', path: '#/federations/fekm-adulte-2026' },
+  { name: 'frise-ffk-mobile', path: '#/federations/ffk-2026-2027', mobile: true },
+  { name: 'grade-jaune', path: '#/federations/fekm-adulte-2026/jaune', full: true },
+  { name: 'recherche', path: '#/recherche?q=uppercut' },
+  { name: 'garde-face', path: '#/techniques/garde?t=0&cam=face', wait: 2500 },
+  { name: 'garde-profil', path: '#/techniques/garde?t=0&cam=profil', wait: 2500 },
+  { name: 'jab-impact-profil', path: '#/techniques/direct-avant?t=0.42&cam=profil', wait: 2500 },
+  { name: 'jab-impact-34', path: '#/techniques/direct-avant?t=0.42', wait: 2500 },
+  { name: 'jab-impact-dessus', path: '#/techniques/direct-avant?t=0.42&cam=dessus', wait: 2500 },
+  { name: 'cross-impact-profil', path: '#/techniques/direct-arriere?t=0.48&cam=profil', wait: 2500 },
+  { name: 'cross-impact-34', path: '#/techniques/direct-arriere?t=0.48', wait: 2500 },
+  { name: 'cross-impact-dessus', path: '#/techniques/direct-arriere?t=0.48&cam=dessus', wait: 2500 },
+  { name: 'uppercut-charge-profil', path: '#/techniques/uppercut?t=0.55&cam=profil', wait: 2500 },
+  { name: 'uppercut-impact-profil', path: '#/techniques/uppercut?t=0.78&cam=profil', wait: 2500 },
+  { name: 'uppercut-impact-34', path: '#/techniques/uppercut?t=0.78', wait: 2500 },
+  { name: 'jab-gaucher', path: '#/techniques/direct-avant?t=0.42&miroir=1', wait: 2500 },
+  { name: 'technique-mobile', path: '#/techniques/direct-arriere?t=0.48', mobile: true, wait: 2500 },
+]
+
+mkdirSync('snaps', { recursive: true })
+const browser = await chromium.launch({
+  executablePath: CHROME,
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+})
+const errors = []
+for (const s of SHOTS.filter((x) => !ONLY || x.name.includes(ONLY))) {
+  const ctx = await browser.newContext(
+    s.mobile
+      ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
+      : { viewport: { width: 1280, height: 900 } },
+  )
+  const page = await ctx.newPage()
+  page.on('pageerror', (e) => errors.push(`${s.name}: ${e.message}`))
+  page.on('console', (m) => m.type() === 'error' && errors.push(`${s.name}: ${m.text()}`))
+  await page.goto(BASE + s.path, { waitUntil: 'networkidle' })
+  await page.waitForTimeout(s.wait ?? 600)
+  const target = s.wait && !s.mobile ? page.locator('.viewer') : page
+  await target.screenshot({ path: `snaps/${s.name}.png`, fullPage: s.full && target === page })
+  console.log('✓', s.name)
+  await ctx.close()
+}
+await browser.close()
+if (errors.length) {
+  console.log('\nErreurs relevées dans la page :')
+  for (const e of errors) console.log(' -', e)
+  process.exitCode = 1
+}

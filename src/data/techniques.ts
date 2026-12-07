@@ -1,0 +1,298 @@
+import type { Technique } from './types'
+
+/*
+ * Catalogue commun de techniques. Le contenu pédagogique (exécution, points clés,
+ * erreurs, exercices) est une première rédaction à faire valider par un instructeur
+ * diplômé : `valide: false` l'indique dans l'interface.
+ */
+export const TECHNIQUES: Technique[] = [
+  {
+    id: 'position-neutre',
+    nom: 'Position neutre',
+    categorie: 'fondamentaux',
+    sousCategorie: 'Positions',
+    alias: [
+      { org: 'fekm', nom: 'Position neutre' },
+      { org: 'ffk', nom: 'Posture neutre (sans garde)' },
+      { org: 'en', nom: 'Passive stance' },
+    ],
+    resume:
+      'Position debout naturelle, bras le long du corps, sans garde : celle dans laquelle on est surpris dans la rue. Les « coups donnés sans appel » partent de là.',
+    pointsCles: [
+      'Ne rien laisser paraître : la réaction part sans geste préparatoire.',
+      'Genoux déverrouillés pour pouvoir partir immédiatement.',
+    ],
+    valide: false,
+  },
+  {
+    id: 'garde',
+    nom: 'Position de garde',
+    categorie: 'fondamentaux',
+    sousCategorie: 'Positions',
+    clip: 'garde',
+    alias: [
+      { org: 'fekm', nom: 'Position de garde générale' },
+      { org: 'ffk', nom: 'Position équilibrée de combat / garde libre' },
+      { org: 'en', nom: 'Fighting stance' },
+    ],
+    resume:
+      'La position de départ de presque toutes les techniques debout : stable, mobile, mains hautes pour protéger le visage.',
+    execution: [
+      'Pieds écartés d’environ la largeur des épaules, pied gauche devant pour un droitier.',
+      'Pied avant tourné vers l’adversaire, pied arrière en diagonale, talon arrière légèrement décollé.',
+      'Genoux souples, poids réparti sur les deux jambes.',
+      'Mains à hauteur du visage, coudes près du corps, menton rentré.',
+    ],
+    pointsCles: [
+      'Le corps est légèrement de trois quarts : moins de cibles exposées, mais les deux mains restent utilisables.',
+      'On doit pouvoir avancer, reculer et pivoter sans réajuster les pieds.',
+    ],
+    erreurs: [
+      'Pieds sur une même ligne (comme sur une poutre) : on perd l’équilibre latéral.',
+      'Jambes tendues : on devient lent et facile à déséquilibrer.',
+      'Mains qui descendent avec la fatigue.',
+      'Menton levé.',
+    ],
+    entrainement: [
+      'Devant un miroir : prendre la garde, fermer les yeux, la reprendre, vérifier.',
+      'Déplacements en garde (avant, arrière, côtés) sans croiser les pieds, 3 × 1 minute.',
+      'Un partenaire pousse doucement l’épaule dans toutes les directions : on doit rester stable.',
+    ],
+    valide: false,
+  },
+  {
+    id: 'direct-avant',
+    nom: 'Direct du bras avant',
+    categorie: 'frappes',
+    sousCategorie: 'Coups de poing',
+    clip: 'direct-avant',
+    prerequis: ['garde'],
+    alias: [
+      { org: 'fekm', nom: 'Coup direct de poing (bras avant)' },
+      { org: 'ffk', nom: 'Coup de poing du bras avant / coup de poing avant direct' },
+      { org: 'en', nom: 'Jab' },
+    ],
+    resume:
+      'Le coup de poing le plus rapide et le plus utilisé : il mesure la distance, ouvre les enchaînements et peut arrêter un agresseur qui avance.',
+    execution: [
+      'Partir de la garde, sans geste préparatoire.',
+      'Le poing avant part en ligne droite vers la cible ; l’épaule avant tourne légèrement.',
+      'À l’impact, le bras est presque tendu (sans verrouiller le coude) et le poing tourné paume vers le sol.',
+      'Revenir en garde par le même chemin, aussi vite.',
+    ],
+    pointsCles: [
+      'Ligne droite : le coude reste vers le bas, il ne s’écarte pas sur le côté.',
+      'L’épaule avant monte et protège le menton ; la main arrière reste collée au visage.',
+      'On frappe avec les deux premières phalanges (index et majeur).',
+      'Le retour est aussi important que l’aller.',
+    ],
+    erreurs: [
+      'Armer le bras vers l’arrière avant de frapper : l’adversaire le voit venir.',
+      'Baisser la main arrière pendant la frappe.',
+      'Tendre complètement le bras et verrouiller le coude (risque de blessure à vide).',
+      'Laisser le bras tendu après l’impact.',
+    ],
+    entrainement: [
+      'Shadow : 3 × 1 minute de directs, en variant le rythme (simple, double).',
+      'Sur pattes d’ours : le partenaire présente la patte, on frappe dès qu’elle apparaît.',
+      'Sur place, puis en avançant et en reculant d’un pas.',
+      'Variante au corps : fléchir les genoux plutôt que de baisser le poing.',
+    ],
+    securite: [
+      'Échauffer poignets et épaules avant de frapper.',
+      'Sur sac ou pattes d’ours, porter des gants ou des bandes.',
+    ],
+    valide: false,
+  },
+  {
+    id: 'direct-arriere',
+    nom: 'Direct du bras arrière',
+    categorie: 'frappes',
+    sousCategorie: 'Coups de poing',
+    clip: 'direct-arriere',
+    prerequis: ['garde', 'direct-avant'],
+    alias: [
+      { org: 'fekm', nom: 'Coup direct de poing (bras arrière)' },
+      { org: 'ffk', nom: 'Coup de poing avec le bras inverse à la jambe avancée / coup de poing arrière direct' },
+      { org: 'en', nom: 'Cross' },
+    ],
+    resume:
+      'Le coup de poing puissant de base : toute la rotation du corps, du pied arrière à l’épaule, passe dans le poing.',
+    execution: [
+      'Partir de la garde.',
+      'Pivoter sur l’avant du pied arrière, talon vers l’extérieur.',
+      'Les hanches tournent, puis les épaules : le poing arrière part en ligne droite.',
+      'À l’impact, poing tourné paume vers le sol, poids passé sur la jambe avant.',
+      'Revenir en garde en ramenant les hanches.',
+    ],
+    pointsCles: [
+      'La puissance vient du sol : pied, hanches, épaules, bras, dans cet ordre.',
+      'La main avant revient protéger le visage pendant la frappe.',
+      'Le menton reste rentré derrière l’épaule qui frappe.',
+    ],
+    erreurs: [
+      'Frapper seulement avec le bras, sans tourner les hanches.',
+      'Garder le talon arrière au sol : la rotation est bloquée.',
+      'Se pencher vers l’avant au lieu de tourner : on perd l’équilibre.',
+      'Laisser tomber la main avant.',
+    ],
+    entrainement: [
+      'Lent d’abord : décomposer pied, hanches, épaules, bras, puis accélérer.',
+      'Shadow : alterner direct avant et direct arrière, 3 × 1 minute.',
+      'Sur pattes d’ours ou sac : séries de 10, en revenant en garde à chaque fois.',
+    ],
+    securite: ['Gants obligatoires sur sac : le direct arrière est le coup le plus traumatisant pour le poignet.'],
+    valide: false,
+  },
+  {
+    id: 'uppercut',
+    nom: 'Uppercut',
+    categorie: 'frappes',
+    sousCategorie: 'Coups de poing',
+    clip: 'uppercut',
+    prerequis: ['garde', 'direct-arriere'],
+    alias: [
+      { org: 'fekm', nom: 'Coup de poing en uppercut' },
+      { org: 'ffk', nom: 'Coup de poing remontant' },
+      { org: 'en', nom: 'Uppercut' },
+    ],
+    resume:
+      'Coup de poing remontant, de bas en haut, utilisé à courte distance : sous le menton ou au corps quand l’adversaire est proche.',
+    execution: [
+      'Partir de la garde, à courte distance.',
+      'Fléchir légèrement les genoux et baisser un peu l’épaule du bras qui frappe.',
+      'Pousser sur les jambes et tourner les hanches : le poing monte en ligne courte vers le menton.',
+      'À l’impact, coude sous le poing, paume tournée vers soi.',
+      'Revenir immédiatement en garde.',
+    ],
+    pointsCles: [
+      'Le poing ne part pas vers l’arrière ni vers le bas avant de monter : la charge se fait avec les jambes.',
+      'Le bras reste plié (environ 90°) : ce n’est pas un coup à distance.',
+      'L’autre main protège le visage pendant toute la frappe.',
+    ],
+    erreurs: [
+      'Baisser le poing jusqu’à la ceinture pour prendre de l’élan : le coup est télégraphié.',
+      'Tendre le bras : le coup perd sa puissance et la garde s’ouvre.',
+      'Frapper trop loin de la cible.',
+    ],
+    entrainement: [
+      'Shadow à courte distance : uppercut du bras arrière, puis du bras avant.',
+      'Pattes d’ours tenues à plat, vers le bas, à hauteur de menton.',
+      'Enchaînement direct avant – direct arrière – uppercut.',
+    ],
+    securite: ['À l’entraînement avec partenaire, frappes au corps uniquement et contrôlées.'],
+    valide: false,
+  },
+  {
+    id: 'enchainement-directs',
+    nom: 'Enchaînement direct avant – direct arrière',
+    categorie: 'combat',
+    sousCategorie: 'Enchaînements',
+    clip: 'enchainement-directs',
+    prerequis: ['direct-avant', 'direct-arriere'],
+    alias: [
+      { org: 'fekm', nom: 'Enchaînement de tous les directs' },
+      { org: 'ffk', nom: 'Coup de poing direct avant puis direct arrière enchaîné' },
+      { org: 'en', nom: 'Jab – cross (1-2)' },
+    ],
+    resume:
+      'L’enchaînement de base : le direct avant mesure la distance et masque la vue, le direct arrière arrive dans la foulée.',
+    pointsCles: [
+      'Le direct arrière part pendant le retour du direct avant.',
+      'Garder le rythme : « un-deux », pas « un… deux ».',
+    ],
+    entrainement: ['Shadow, puis pattes d’ours : séries de 10 enchaînements.', 'Même chose en avançant d’un pas.'],
+    valide: false,
+  },
+  {
+    id: 'enchainement-direct-direct-uppercut',
+    nom: 'Enchaînement direct avant – direct arrière – uppercut',
+    categorie: 'combat',
+    sousCategorie: 'Enchaînements',
+    clip: 'enchainement-direct-direct-uppercut',
+    prerequis: ['enchainement-directs', 'uppercut'],
+    alias: [{ org: 'en', nom: 'Jab – cross – uppercut' }],
+    resume:
+      'Exercice d’entraînement classique qui combine les trois coups de poing de base : deux à distance, un à courte distance.',
+    entrainement: ['Sur pattes d’ours, le partenaire avance pour l’uppercut.', 'Shadow : 5 enchaînements, 20 secondes de repos, 5 séries.'],
+    valide: false,
+  },
+  {
+    id: 'crochet',
+    nom: 'Crochet',
+    categorie: 'frappes',
+    sousCategorie: 'Coups de poing',
+    prerequis: ['garde'],
+    alias: [
+      { org: 'fekm', nom: 'Crochet' },
+      { org: 'ffk', nom: 'Coup de poing en crochet (circulaire)' },
+      { org: 'en', nom: 'Hook' },
+    ],
+    resume: 'Coup de poing circulaire, bras plié, qui frappe sur le côté de la cible. Démo 3D à venir.',
+    valide: false,
+  },
+  {
+    id: 'coup-de-paume',
+    nom: 'Coup de paume',
+    categorie: 'frappes',
+    sousCategorie: 'Frappes main ouverte',
+    alias: [
+      { org: 'fekm', nom: 'Coup direct de paume' },
+      { org: 'ffk', nom: 'Attaque avec la paume' },
+      { org: 'en', nom: 'Palm strike' },
+    ],
+    resume: 'Frappe directe avec le talon de la main, doigts tirés vers l’arrière : moins de risque de se blesser la main qu’avec le poing. Démo 3D à venir.',
+    valide: false,
+  },
+  {
+    id: 'coup-de-pied-direct',
+    nom: 'Coup de pied direct',
+    categorie: 'frappes',
+    sousCategorie: 'Coups de pied',
+    alias: [
+      { org: 'fekm', nom: 'Coup de pied direct' },
+      { org: 'ffk', nom: 'Coup de pied de face' },
+      { org: 'en', nom: 'Front kick' },
+    ],
+    resume: 'Coup de pied vers l’avant, genou levé puis jambe qui se détend, souvent aux parties génitales en self-défense. Démo 3D à venir.',
+    valide: false,
+  },
+  {
+    id: 'coup-de-genou-direct',
+    nom: 'Coup de genou direct',
+    categorie: 'frappes',
+    sousCategorie: 'Coups de genou',
+    alias: [
+      { org: 'fekm', nom: 'Coup de genou direct' },
+      { org: 'ffk', nom: 'Coup de genou' },
+      { org: 'en', nom: 'Straight knee' },
+    ],
+    resume: 'Coup de genou montant vers l’avant, à très courte distance, souvent en tirant l’adversaire vers soi. Démo 3D à venir.',
+    valide: false,
+  },
+  {
+    id: 'defense-360',
+    nom: 'Défense 360°',
+    categorie: 'defenses-frappes',
+    sousCategorie: 'Défenses extérieures',
+    alias: [
+      { org: 'fekm', nom: '360°' },
+      { org: 'en', nom: '360° defense / outside defense' },
+    ],
+    resume:
+      'Série de sept défenses de l’avant-bras qui couvrent toutes les attaques circulaires, de haut en bas et de bas en haut. Base des défenses contre couteau. Démo 3D à venir.',
+    valide: false,
+  },
+]
+
+export const TECHNIQUES_BY_ID: Record<string, Technique> = Object.fromEntries(TECHNIQUES.map((t) => [t.id, t]))
+
+/** Parcours « partir de la base » proposé sur la page d'accueil. */
+export const PARCOURS_BASE = [
+  'garde',
+  'direct-avant',
+  'direct-arriere',
+  'enchainement-directs',
+  'uppercut',
+  'enchainement-direct-direct-uppercut',
+]

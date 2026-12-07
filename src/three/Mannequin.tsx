@@ -1,0 +1,207 @@
+import { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { RoundedBox } from '@react-three/drei'
+import { CapsuleGeometry, CylinderGeometry, Object3D, Quaternion, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { samplePose } from '../anim/sample'
+import { DIM, quatYXZ, solvePose, type Joints } from '../anim/skeleton'
+import type { ActorTrack } from '../anim/types'
+import type { Playback } from './playback'
+
+export interface Palette {
+  corps: string
+  articulations: string
+  visage: string
+}
+
+export const PALETTES: Record<'pratiquant' | 'partenaire', Palette> = {
+  pratiquant: { corps: '#5b8def', articulations: '#2d4f8f', visage: '#16213a' },
+  partenaire: { corps: '#e98a4f', articulations: '#93451c', visage: '#3a1d0d' },
+}
+
+const Y = new Vector3(0, 1, 0)
+const tmp = new Vector3()
+
+type Refs = Record<string, Object3D | null>
+
+/** Place un segment (capsule) entre deux articulations. */
+function between(o: Object3D | null, a: Vector3, b: Vector3) {
+  if (!o) return
+  o.position.copy(a).add(b).multiplyScalar(0.5)
+  o.quaternion.setFromUnitVectors(Y, tmp.copy(b).sub(a).normalize())
+}
+
+function at(o: Object3D | null, p: Vector3, q?: Quaternion, offset?: Vector3) {
+  if (!o) return
+  o.position.copy(p)
+  if (q) {
+    o.quaternion.copy(q)
+    if (offset) o.position.add(tmp.copy(offset).applyQuaternion(q))
+  }
+}
+
+const FIST_OFFSET = new Vector3(0, 0, 0.055)
+const FOOT_OFFSET = new Vector3(0, -0.05, 0.06)
+const CHEST_OFFSET = new Vector3(0, -0.14, 0)
+const VISOR_OFFSET = new Vector3(0, 0.01, 0.085)
+const PAD_DEPTH = 0.04
+const Q_BELT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2)
+const BELT_OFFSET = new Vector3(0, 0.06, 0)
+
+function apply(r: Refs, j: Joints) {
+  at(r.pelvis, j.hips, j.qHips, new Vector3(0, 0.02, 0))
+  if (r.belt) {
+    r.belt.position.copy(j.hips).add(tmp.copy(BELT_OFFSET).applyQuaternion(j.qHips))
+    r.belt.quaternion.copy(j.qHips).multiply(Q_BELT)
+  }
+  between(r.abdomen, j.hips, j.waist)
+  at(r.chest, j.chest, j.qChest, CHEST_OFFSET)
+  between(r.shoulders, j.shoulderL, j.shoulderR)
+  between(r.neck, j.chest, j.neck)
+  at(r.head, j.head, j.qHead)
+  at(r.visor, j.head, j.qHead, VISOR_OFFSET)
+
+  for (const s of ['L', 'R'] as const) {
+    const sh = s === 'L' ? j.shoulderL : j.shoulderR
+    const el = s === 'L' ? j.elbowL : j.elbowR
+    const wr = s === 'L' ? j.wristL : j.wristR
+    const qf = s === 'L' ? j.qFistL : j.qFistR
+    const hip = s === 'L' ? j.hipL : j.hipR
+    const kn = s === 'L' ? j.kneeL : j.kneeR
+    const an = s === 'L' ? j.ankleL : j.ankleR
+    const qft = s === 'L' ? j.qFootL : j.qFootR
+    const pad = s === 'L' ? j.padL : j.padR
+    between(r[`upperArm${s}`], sh, el)
+    between(r[`foreArm${s}`], el, wr)
+    at(r[`elbow${s}`], el)
+    at(r[`shoulder${s}`], sh)
+    at(r[`fist${s}`], wr, qf, FIST_OFFSET)
+    between(r[`thigh${s}`], hip, kn)
+    between(r[`shin${s}`], kn, an)
+    at(r[`knee${s}`], kn)
+    at(r[`foot${s}`], an, qft, FOOT_OFFSET)
+    const padObj = r[`pad${s}`]
+    if (padObj) {
+      padObj.visible = !!pad
+      if (pad) {
+        padObj.position.copy(pad.pos).addScaledVector(pad.normal, PAD_DEPTH)
+        padObj.quaternion.setFromUnitVectors(Y, pad.normal)
+      }
+    }
+  }
+}
+
+interface Props {
+  track: ActorTrack
+  playback: Playback
+  palette: Palette
+  ceinture?: string
+}
+
+export function Mannequin({ track, playback, palette, ceinture }: Props) {
+  const r = useRef<Refs>({})
+  const set = (k: string) => (o: Object3D | null) => {
+    r.current[k] = o
+  }
+
+  const geo = useMemo(
+    () => ({
+      upperArm: new CapsuleGeometry(0.046, DIM.upperArm - 0.04, 6, 12),
+      foreArm: new CapsuleGeometry(0.039, DIM.foreArm - 0.04, 6, 12),
+      thigh: new CapsuleGeometry(0.068, DIM.thigh - 0.06, 6, 14),
+      shin: new CapsuleGeometry(0.052, DIM.shin - 0.06, 6, 12),
+      abdomen: new CapsuleGeometry(0.105, DIM.waist, 6, 16),
+      shoulders: new CapsuleGeometry(0.058, DIM.shoulderHalf * 2 - 0.02, 6, 12),
+      neck: new CapsuleGeometry(0.045, DIM.neck + 0.04, 4, 10),
+      joint: new SphereGeometry(1, 16, 12),
+      pad: new CylinderGeometry(0.11, 0.11, 0.06, 24),
+      belt: new TorusGeometry(0.14, 0.022, 8, 28),
+    }),
+    [],
+  )
+
+  const placement = useMemo(
+    () => ({ pos: track.placement.pos, q: quatYXZ(track.placement.yaw) }),
+    [track.placement],
+  )
+
+  useFrame(() => {
+    apply(r.current, solvePose(samplePose(track.keys, playback.t)))
+  })
+
+  const corps = <meshStandardMaterial color={palette.corps} roughness={0.55} metalness={0.05} />
+  const sombre = <meshStandardMaterial color={palette.articulations} roughness={0.6} />
+
+  const side = (s: 'L' | 'R') => (
+    <group key={s}>
+      <mesh ref={set(`upperArm${s}`)} geometry={geo.upperArm} castShadow>
+        {corps}
+      </mesh>
+      <mesh ref={set(`foreArm${s}`)} geometry={geo.foreArm} castShadow>
+        {corps}
+      </mesh>
+      <mesh ref={set(`elbow${s}`)} geometry={geo.joint} scale={0.044} castShadow>
+        {sombre}
+      </mesh>
+      <mesh ref={set(`shoulder${s}`)} geometry={geo.joint} scale={0.06} castShadow>
+        {corps}
+      </mesh>
+      <group ref={set(`fist${s}`)}>
+        <RoundedBox args={[0.075, 0.09, 0.1]} radius={0.025} smoothness={3} castShadow>
+          {sombre}
+        </RoundedBox>
+      </group>
+      <mesh ref={set(`thigh${s}`)} geometry={geo.thigh} castShadow>
+        {corps}
+      </mesh>
+      <mesh ref={set(`shin${s}`)} geometry={geo.shin} castShadow>
+        {corps}
+      </mesh>
+      <mesh ref={set(`knee${s}`)} geometry={geo.joint} scale={0.056} castShadow>
+        {sombre}
+      </mesh>
+      <group ref={set(`foot${s}`)}>
+        <RoundedBox args={[0.095, 0.065, 0.25]} radius={0.025} smoothness={3} castShadow>
+          {sombre}
+        </RoundedBox>
+      </group>
+      <mesh ref={set(`pad${s}`)} geometry={geo.pad} castShadow visible={false}>
+        <meshStandardMaterial color="#c0392b" roughness={0.7} />
+      </mesh>
+    </group>
+  )
+
+  return (
+    <group position={placement.pos} quaternion={placement.q}>
+      <mesh ref={set('pelvis')} geometry={geo.joint} scale={[0.15, 0.1, 0.1]} castShadow>
+        {corps}
+      </mesh>
+      {ceinture && (
+        <mesh ref={set('belt')} geometry={geo.belt} scale={[1.05, 0.75, 1]}>
+          <meshStandardMaterial color={ceinture} roughness={0.8} />
+        </mesh>
+      )}
+      <mesh ref={set('abdomen')} geometry={geo.abdomen} castShadow>
+        {corps}
+      </mesh>
+      <mesh ref={set('chest')} geometry={geo.joint} scale={[0.17, 0.2, 0.11]} castShadow>
+        {corps}
+      </mesh>
+      <mesh ref={set('shoulders')} geometry={geo.shoulders} castShadow>
+        {corps}
+      </mesh>
+      <mesh ref={set('neck')} geometry={geo.neck} castShadow>
+        {corps}
+      </mesh>
+      <mesh ref={set('head')} geometry={geo.joint} scale={[0.092, 0.112, 0.1]} castShadow>
+        {corps}
+      </mesh>
+      <group ref={set('visor')}>
+        <RoundedBox args={[0.13, 0.045, 0.04]} radius={0.015} smoothness={2}>
+          <meshStandardMaterial color={palette.visage} roughness={0.3} />
+        </RoundedBox>
+      </group>
+      {side('L')}
+      {side('R')}
+    </group>
+  )
+}

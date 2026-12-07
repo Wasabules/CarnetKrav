@@ -1,0 +1,21 @@
+# Dépendances et builds
+node_modules/
+dist/
+dev-dist/
+*.log
+.vite/
+
+# Documents officiels et notes de recherche : usage interne, JAMAIS publiés
+# (le dépôt GitHub Pages est public — voir reports/ section « Précautions juridiques »)
+sources/
+research_notes/
+# Rapport d'analyse (cite des extraits de programmes) : à publier seulement par choix explicite
+reports/
+
+# Captures de contrôle générées par scripts/snap.mjs
+snaps/
+
+# Divers
+.DS_Store
+.env
+.env.*

@@ -1,0 +1,190 @@
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
+import type { HandPose, Pose, Vec3 } from './types'
+
+/** Proportions du mannequin (mètres), pour un adulte d'environ 1,75 m. */
+export const DIM = {
+  hipHalf: 0.09,
+  hipDrop: 0.04,
+  waist: 0.12,
+  spine: 0.4,
+  shoulderHalf: 0.19,
+  shoulderDrop: 0.02,
+  neck: 0.05,
+  head: 0.13,
+  upperArm: 0.3,
+  foreArm: 0.27,
+  thigh: 0.45,
+  shin: 0.45,
+} as const
+
+const D2R = Math.PI / 180
+
+export function v(a: Vec3): Vector3 {
+  return new Vector3(a[0], a[1], a[2])
+}
+
+/** Rotation yaw → pitch → roll (matrice Ry·Rx·Rz). */
+export function quatYXZ(yaw = 0, pitch = 0, roll = 0): Quaternion {
+  return new Quaternion().setFromEuler(new Euler(pitch * D2R, yaw * D2R, roll * D2R, 'YXZ'))
+}
+
+/**
+ * Cinématique inverse à deux segments, résolue analytiquement.
+ * Le segment intermédiaire (coude, genou) se place du côté du point `pole`.
+ * Si la cible est hors de portée, le membre se tend vers elle.
+ */
+export function twoBone(root: Vector3, target: Vector3, a: number, b: number, pole: Vector3) {
+  const toT = target.clone().sub(root)
+  const len = toT.length()
+  const dir = len > 1e-6 ? toT.divideScalar(len) : new Vector3(0, -1, 0)
+  const d = Math.min(Math.max(len, Math.abs(a - b) + 1e-4), a + b - 1e-4)
+  const end = root.clone().addScaledVector(dir, d)
+  const x = (a * a - b * b + d * d) / (2 * d)
+  const h = Math.sqrt(Math.max(0, a * a - x * x))
+  const toP = pole.clone().sub(root)
+  const perp = toP.sub(dir.clone().multiplyScalar(toP.dot(dir)))
+  if (perp.lengthSq() < 1e-10) {
+    // Pôle aligné avec le membre : on choisit une direction perpendiculaire quelconque.
+    perp.set(0, 0, 1).sub(dir.clone().multiplyScalar(dir.z))
+    if (perp.lengthSq() < 1e-10) perp.set(1, 0, 0)
+  }
+  perp.normalize()
+  const mid = root.clone().addScaledVector(dir, x).addScaledVector(perp, h)
+  return { mid, end }
+}
+
+export interface Pad {
+  pos: Vector3
+  normal: Vector3
+}
+
+export interface Joints {
+  hips: Vector3
+  qHips: Quaternion
+  waist: Vector3
+  chest: Vector3
+  qChest: Quaternion
+  neck: Vector3
+  head: Vector3
+  qHead: Quaternion
+  shoulderL: Vector3
+  elbowL: Vector3
+  wristL: Vector3
+  qFistL: Quaternion
+  shoulderR: Vector3
+  elbowR: Vector3
+  wristR: Vector3
+  qFistR: Quaternion
+  hipL: Vector3
+  kneeL: Vector3
+  ankleL: Vector3
+  qFootL: Quaternion
+  hipR: Vector3
+  kneeR: Vector3
+  ankleR: Vector3
+  qFootR: Quaternion
+  padL?: Pad
+  padR?: Pad
+}
+
+const UP = new Vector3(0, 1, 0)
+
+/** Orientation du poing : axe Z = direction de l'avant-bras, axe Y = côté pouce. */
+function fistQuat(elbow: Vector3, wrist: Vector3, qChest: Quaternion, roll: number, side: 1 | -1) {
+  const z = wrist.clone().sub(elbow).normalize()
+  let ref = UP.clone().applyQuaternion(qChest)
+  if (Math.abs(ref.dot(z)) > 0.85) ref = new Vector3(0, 0, -1).applyQuaternion(qChest)
+  const y = ref.sub(z.clone().multiplyScalar(ref.dot(z))).normalize()
+  // Pronation positive pour les deux mains : le pouce tourne vers l'intérieur du corps.
+  y.applyAxisAngle(z, roll * D2R * side)
+  const x = new Vector3().crossVectors(y, z)
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z))
+}
+
+function solveArm(
+  side: 1 | -1,
+  shoulder: Vector3,
+  hand: HandPose,
+  qChest: Quaternion,
+) {
+  const hint = hand.elbow ?? [0.25, -1, 0.2]
+  const pole = shoulder
+    .clone()
+    .add(new Vector3(hint[0] * side, hint[1], hint[2]).normalize().applyQuaternion(qChest))
+  const { mid, end } = twoBone(shoulder, v(hand.pos), DIM.upperArm, DIM.foreArm, pole)
+  const qFist = fistQuat(mid, end, qChest, hand.roll ?? 0, side)
+  const pad = hand.pad ? { pos: end.clone(), normal: v(hand.pad).normalize() } : undefined
+  return { elbow: mid, wrist: end, qFist, pad }
+}
+
+function solveLeg(side: 1 | -1, hip: Vector3, foot: Pose['footL'], qHips: Quaternion) {
+  const qFoot = quatYXZ(foot.yaw ?? 0, foot.pitch ?? 0, 0)
+  const ankleTarget = v(foot.pos)
+  const toes = new Vector3(0, 0, 1).applyQuaternion(quatYXZ(foot.yaw ?? 0))
+  const out = new Vector3(side, 0, 0).applyQuaternion(qHips)
+  const pole = hip
+    .clone()
+    .add(ankleTarget)
+    .multiplyScalar(0.5)
+    .addScaledVector(toes, 0.8)
+    .addScaledVector(out, 0.1)
+  const { mid, end } = twoBone(hip, ankleTarget, DIM.thigh, DIM.shin, pole)
+  return { knee: mid, ankle: end, qFoot }
+}
+
+/** Calcule la position de toutes les articulations pour une pose (repère acteur). */
+export function solvePose(p: Pose): Joints {
+  const hips = v(p.hips.pos)
+  const qHips = quatYXZ(p.hips.yaw, p.hips.pitch, p.hips.roll)
+  const waist = hips.clone().add(new Vector3(0, DIM.waist, 0).applyQuaternion(qHips))
+  const qChest = quatYXZ(p.chest.yaw, p.chest.pitch, p.chest.roll)
+  const chest = waist.clone().add(new Vector3(0, DIM.spine, 0).applyQuaternion(qChest))
+  const neck = chest.clone().add(new Vector3(0, DIM.neck, 0).applyQuaternion(qChest))
+  const qHead = qChest.clone().multiply(quatYXZ(p.head?.yaw, p.head?.pitch, 0))
+  const head = neck.clone().add(new Vector3(0, DIM.head, 0.01).applyQuaternion(qHead))
+
+  const shoulder = (side: 1 | -1) =>
+    chest
+      .clone()
+      .add(new Vector3(DIM.shoulderHalf * side, -DIM.shoulderDrop, 0).applyQuaternion(qChest))
+  const shoulderL = shoulder(1)
+  const shoulderR = shoulder(-1)
+  const armL = solveArm(1, shoulderL, p.handL, qChest)
+  const armR = solveArm(-1, shoulderR, p.handR, qChest)
+
+  const hipJoint = (side: 1 | -1) =>
+    hips.clone().add(new Vector3(DIM.hipHalf * side, -DIM.hipDrop, 0).applyQuaternion(qHips))
+  const hipL = hipJoint(1)
+  const hipR = hipJoint(-1)
+  const legL = solveLeg(1, hipL, p.footL, qHips)
+  const legR = solveLeg(-1, hipR, p.footR, qHips)
+
+  return {
+    hips,
+    qHips,
+    waist,
+    chest,
+    qChest,
+    neck,
+    head,
+    qHead,
+    shoulderL,
+    elbowL: armL.elbow,
+    wristL: armL.wrist,
+    qFistL: armL.qFist,
+    shoulderR,
+    elbowR: armR.elbow,
+    wristR: armR.wrist,
+    qFistR: armR.qFist,
+    hipL,
+    kneeL: legL.knee,
+    ankleL: legL.ankle,
+    qFootL: legL.qFoot,
+    hipR,
+    kneeR: legR.knee,
+    ankleR: legR.ankle,
+    qFootR: legR.qFoot,
+    padL: armL.pad,
+    padR: armR.pad,
+  }
+}

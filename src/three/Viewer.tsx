@@ -1,0 +1,214 @@
+import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Canvas, useFrame } from '@react-three/fiber'
+import { CameraControls, Grid, Line } from '@react-three/drei'
+import { getClip } from '../anim/clips'
+import { currentStep, mirrorClip, tracePoints } from '../anim/sample'
+import type { Clip } from '../anim/types'
+import { Mannequin, PALETTES } from './Mannequin'
+import { Playback } from './playback'
+
+export type CamPreset = 'trois-quarts' | 'profil' | 'face' | 'dessus' | 'pratiquant'
+
+const CAMS: Record<CamPreset, { label: string; pos: [number, number, number]; target: [number, number, number] }> = {
+  'trois-quarts': { label: '3/4', pos: [3.1, 1.6, 2.25], target: [0, 0.98, 0.6] },
+  profil: { label: 'Profil', pos: [3.3, 1.2, 0.65], target: [0, 0.98, 0.65] },
+  face: { label: 'Face', pos: [0.9, 1.4, 3.5], target: [0, 1.0, 0.3] },
+  dessus: { label: 'Dessus', pos: [0.01, 4.3, 0.65], target: [0, 0.9, 0.65] },
+  pratiquant: { label: 'Mes yeux', pos: [-0.35, 1.78, -1.05], target: [0.1, 1.3, 1.2] },
+}
+
+const VITESSES = [0.25, 0.5, 1]
+
+function Driver({ playback }: { playback: Playback }) {
+  useFrame((_, dt) => playback.tick(dt))
+  return null
+}
+
+/** Sans partenaire, on recentre le cadrage sur le pratiquant (placé en z = 0). */
+const DECALAGE_SOLO = -0.55
+
+function Camera({ preset, solo }: { preset: CamPreset; solo: boolean }) {
+  const ref = useRef<CameraControls>(null)
+  const first = useRef(true)
+  useEffect(() => {
+    const c = CAMS[preset]
+    const dz = solo && preset !== 'pratiquant' ? DECALAGE_SOLO : 0
+    ref.current?.setLookAt(c.pos[0], c.pos[1], c.pos[2] + dz, c.target[0], c.target[1], c.target[2] + dz, !first.current)
+    first.current = false
+  }, [preset, solo])
+  return <CameraControls ref={ref} minDistance={1} maxDistance={8} maxPolarAngle={Math.PI * 0.495} />
+}
+
+class WebGLBoundary extends Component<{ children: ReactNode }, { erreur: boolean }> {
+  state = { erreur: false }
+  static getDerivedStateFromError() {
+    return { erreur: true }
+  }
+  render() {
+    if (this.state.erreur)
+      return <div className="viewer-erreur">La 3D n’a pas pu démarrer sur cet appareil (WebGL indisponible).</div>
+    return this.props.children
+  }
+}
+
+interface Props {
+  clipId: string
+  ceinture?: string
+  initial?: { t?: number; cam?: CamPreset; pause?: boolean; miroir?: boolean }
+}
+
+export default function Viewer({ clipId, ceinture, initial }: Props) {
+  const clip = getClip(clipId)
+  if (!clip) return <div className="viewer-erreur">Animation introuvable : {clipId}</div>
+  return <ViewerClip clip={clip} ceinture={ceinture} initial={initial} />
+}
+
+function ViewerClip({ clip, ceinture, initial }: { clip: Clip } & Omit<Props, 'clipId'>) {
+  const [miroir, setMiroir] = useState(initial?.miroir ?? false)
+  const [partenaire, setPartenaire] = useState(true)
+  const [trace, setTrace] = useState(true)
+  const [cam, setCam] = useState<CamPreset>(initial?.cam ?? 'trois-quarts')
+
+  const shown = useMemo(() => (miroir ? mirrorClip(clip) : clip), [clip, miroir])
+  const playback = useMemo(
+    () => new Playback(clip.duree, initial?.t ?? 0, !(initial?.pause ?? initial?.t !== undefined)),
+    // une nouvelle lecture seulement quand le clip change
+    [clip],
+  )
+  const snap = useSyncExternalStore(playback.subscribe, playback.getSnapshot)
+  const aPartenaire = shown.acteurs.some((a) => a.role === 'partenaire')
+
+  const traces = useMemo(
+    () => (shown.traces ?? []).map((tr) => ({ key: `${tr.acteur}-${tr.membre}`, points: tracePoints(shown, tr.acteur, tr.membre) })),
+    [shown],
+  )
+
+  const stepIdx = currentStep(shown, snap.t)
+  const step = shown.etapes[stepIdx]
+  const goStep = (i: number) => {
+    const s = shown.etapes[(i + shown.etapes.length) % shown.etapes.length]
+    playback.setPlaying(false)
+    playback.seek(s.t)
+  }
+
+  return (
+    <div className="viewer">
+      <div className="viewer-canvas">
+        <WebGLBoundary>
+          <Canvas shadows dpr={[1, 2]} camera={{ fov: 38, position: CAMS[cam].pos }} gl={{ preserveDrawingBuffer: true }}>
+            <color attach="background" args={['#161b23']} />
+            <fog attach="fog" args={['#161b23', 7, 14]} />
+            <hemisphereLight args={['#dfe8ff', '#2a2f38', 0.9]} />
+            <directionalLight
+              position={[3, 6, 2.5]}
+              intensity={1.6}
+              castShadow
+              shadow-mapSize={[1024, 1024]}
+              shadow-camera-left={-3}
+              shadow-camera-right={3}
+              shadow-camera-top={3}
+              shadow-camera-bottom={-3}
+            />
+            <mesh rotation-x={-Math.PI / 2} receiveShadow>
+              <planeGeometry args={[12, 12]} />
+              <meshStandardMaterial color="#1f2530" roughness={0.95} />
+            </mesh>
+            <Grid
+              position={[0, 0.002, 0]}
+              args={[12, 12]}
+              cellSize={0.5}
+              cellColor="#2b3341"
+              sectionSize={1}
+              sectionColor="#3a4456"
+              fadeDistance={10}
+              infiniteGrid={false}
+            />
+            <Driver playback={playback} />
+            {shown.acteurs
+              .filter((a) => partenaire || a.role !== 'partenaire')
+              .map((a) => (
+                <Mannequin
+                  key={a.id}
+                  track={a}
+                  playback={playback}
+                  palette={PALETTES[a.role]}
+                  ceinture={a.role === 'pratiquant' ? ceinture : undefined}
+                />
+              ))}
+            {trace &&
+              traces.map((tr) => (
+                <Line key={tr.key} points={tr.points} color="#f2b33d" lineWidth={2.5} transparent opacity={0.85} />
+              ))}
+            <Camera preset={cam} solo={!aPartenaire || !partenaire} />
+          </Canvas>
+        </WebGLBoundary>
+      </div>
+      {step && (
+        <div className="viewer-caption" aria-live="polite">
+          <strong>
+            {stepIdx + 1}/{shown.etapes.length} · {step.titre}
+          </strong>
+          <span>{step.texte}</span>
+        </div>
+      )}
+
+      <div className="viewer-controls">
+        <div className="row">
+          <button className="btn primary" onClick={() => playback.setPlaying(!snap.playing)} aria-label={snap.playing ? 'Pause' : 'Lecture'}>
+            {snap.playing ? '❚❚' : '▶'}
+          </button>
+          <button className="btn" onClick={() => goStep(stepIdx - 1)} aria-label="Étape précédente">
+            ◀ Étape
+          </button>
+          <button className="btn" onClick={() => goStep(stepIdx + 1)} aria-label="Étape suivante">
+            Étape ▶
+          </button>
+          <input
+            className="scrub"
+            type="range"
+            min={0}
+            max={clip.duree}
+            step={0.01}
+            value={snap.t}
+            onChange={(e) => {
+              playback.setPlaying(false)
+              playback.seek(Number(e.target.value))
+            }}
+            aria-label="Position dans l’animation"
+          />
+        </div>
+        <div className="row wrap">
+          <div className="seg" role="group" aria-label="Vitesse">
+            {VITESSES.map((s) => (
+              <button key={s} className={snap.speed === s ? 'on' : ''} onClick={() => playback.setSpeed(s)}>
+                {s === 1 ? '×1' : `×${s}`}
+              </button>
+            ))}
+          </div>
+          <div className="seg" role="group" aria-label="Caméra">
+            {(Object.keys(CAMS) as CamPreset[]).map((k) => (
+              <button key={k} className={cam === k ? 'on' : ''} onClick={() => setCam(k)}>
+                {CAMS[k].label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="row wrap toggles">
+          <label>
+            <input type="checkbox" checked={miroir} onChange={(e) => setMiroir(e.target.checked)} /> Gaucher (garde inversée)
+          </label>
+          {aPartenaire && (
+            <label>
+              <input type="checkbox" checked={partenaire} onChange={(e) => setPartenaire(e.target.checked)} /> Partenaire
+            </label>
+          )}
+          {traces.length > 0 && (
+            <label>
+              <input type="checkbox" checked={trace} onChange={(e) => setTrace(e.target.checked)} /> Trajectoire
+            </label>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
