@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { hauteurCourt, TYPES_GARDE, type GardeConfig } from '../anim/gardes'
 
 /**
@@ -8,11 +9,14 @@ export function GardeReglage({
   value,
   onChange,
   depart = true,
+  children,
 }: {
   value: GardeConfig
   onChange: (g: GardeConfig) => void
   /** Afficher le choix de la position de départ (inutile pour la démo de la garde elle-même). */
   depart?: boolean
+  /** Réglages propres à la technique, affichés dans le même bloc. */
+  children?: ReactNode
 }) {
   return (
     <div className="garde-reglage">
@@ -69,6 +73,7 @@ export function GardeReglage({
           </div>
         </div>
       </div>
+      {children}
     </div>
   )
 }

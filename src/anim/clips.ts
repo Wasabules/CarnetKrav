@@ -11,7 +11,7 @@ import {
   type GardeConfig,
 } from './gardes'
 import { chaine, mixPose, sequence } from './sample'
-import type { ActorTrack, Clip, HandPose, Key, Pose, Step, Vec3 } from './types'
+import type { ActorTrack, Clip, HandPose, Key, Pose, Step, Variante, Variantes, Vec3 } from './types'
 
 /*
  * Clips de démonstration (poses clés écrites à la main), construits à partir de la
@@ -30,19 +30,21 @@ export const GARDE: Pose = gardeActive(GARDE_DEFAUT.hauteur)
 
 interface Ctx {
   cfg: GardeConfig
+  /** Variantes choisies dans le lecteur. */
+  v: Variantes
   /** Pose de départ. */
   depart: Pose
   /** Garde active de retour. */
   garde: Pose
 }
 
-function ctx(cfg: GardeConfig): Ctx {
-  return { cfg, depart: poseDepart(cfg), garde: gardeActive(cfg.hauteur) }
+function ctx(cfg: GardeConfig, v: Variantes = {}): Ctx {
+  return { cfg, v, depart: poseDepart(cfg), garde: gardeActive(cfg.hauteur) }
 }
 
 /** Même garde, mais en partant déjà en garde active (pour la suite d'un enchaînement). */
 function enGarde(c: Ctx): Ctx {
-  return { cfg: { ...c.cfg, depart: 'active' }, depart: c.garde, garde: c.garde }
+  return { cfg: { ...c.cfg, depart: 'active' }, v: c.v, depart: c.garde, garde: c.garde }
 }
 
 /** Poing fermé, poignet dans l'axe. */
@@ -202,7 +204,8 @@ function directAvant(c: Ctx): Clip {
     hips: { pos: [0.0, 0.87, 0.06], yaw: -40 },
     chest: { yaw: -46, pitch: 8 },
     head: { yaw: 33, pitch: 10 },
-    handL: { pos: [0.06, 1.47, 0.76], roll: 88, elbow: [0.4, -1, 0], ...POING },
+    // roll réglé pour que la ligne des jointures soit horizontale (paume vers le sol)
+    handL: { pos: [0.06, 1.47, 0.76], roll: 100, elbow: [0.4, -1, 0], ...POING },
     handR: { pos: add(g.handR.pos, [0.02, 0, 0.03]) },
     footL: pivot(g.footL, -18, 0),
     footR: pivot(g.footR, -34, 22),
@@ -249,7 +252,7 @@ function directArriere(c: Ctx): Clip {
     chest: { yaw: 30, pitch: 10 },
     head: { yaw: -24, pitch: 10 },
     handL: { pos: add(g.handL.pos, [-0.02, 0.02, -0.1]), roll: 10 },
-    handR: { pos: [-0.04, 1.47, 0.75], roll: 88, elbow: [0.4, -1, 0], ...POING },
+    handR: { pos: [-0.04, 1.47, 0.75], roll: 95, elbow: [0.4, -1, 0], ...POING },
     footL: pivot(g.footL, -12, 0),
     footR: pivot(g.footR, 6, 34),
   })
@@ -361,27 +364,55 @@ function uppercut(c: Ctx): Clip {
   }
 }
 
+/** Orientation du poing au crochet : les deux écoles existent, en boxe comme en Krav Maga. */
+const VARIANTE_POING_CROCHET: Variante = {
+  id: 'poing',
+  label: 'Poing',
+  options: [
+    {
+      id: 'vertical',
+      label: 'Vertical (pinte)',
+      titre: 'Pouce en haut, paume tournée vers soi, comme si on tenait une pinte : le poignet reste dans l’axe.',
+    },
+    {
+      id: 'horizontal',
+      label: 'Horizontal (montre)',
+      titre: 'Paume vers le sol, comme si on regardait sa montre : le coude monte à hauteur du poing.',
+    },
+  ],
+}
+
+/** Variante choisie, ou la première option si rien (ou une valeur inconnue) n'est demandé. */
+function variante(c: Ctx, v: Variante): string {
+  const id = c.v[v.id]
+  return v.options.some((o) => o.id === id) ? id : v.options[0].id
+}
+
 /** Crochet du bras avant : pivot du pied avant, hanches et épaules tournent d'un bloc. */
 function crochet(c: Ctx): Clip {
   const g = c.garde
+  // vertical (« pinte ») : le poing garde presque l'orientation de la garde, sans tourner l'avant-bras
+  const vertical = variante(c, VARIANTE_POING_CROCHET) === 'vertical'
+  const roll = vertical ? 0 : 85
   const impact = pose(g, {
     hips: { pos: [0.0, 0.87, 0.03], yaw: -52 },
     chest: { yaw: -62, pitch: 6 },
     head: { yaw: 50, pitch: 10 },
-    handL: { pos: [0.15, 1.43, 0.6], roll: 80, elbow: [1, 0.15, 0], ...POING },
+    handL: { pos: [0.15, 1.43, 0.6], roll, elbow: [1, 0.15, 0], ...POING },
     handR: { pos: add(g.handR.pos, [0.01, 0.01, 0.0]) },
     footL: pivot(g.footL, -65, 12),
     footR: pivot(g.footR, -46, 14),
   })
   // le coude monte à hauteur du poing, le poing décrit un arc court (sans armer vers l'arrière)
   const arc = pose(chaine(c.depart, impact, { pieds: 0.9, bassin: 0.8, buste: 0.65, bras: 0 }), {
-    handL: { pos: [0.27, 1.42, 0.5], roll: 60, elbow: [1, 0.1, -0.2], ...POING },
+    handL: { pos: [0.27, 1.42, 0.5], roll: vertical ? 5 : 55, elbow: [1, 0.1, -0.2], ...POING },
   })
   return {
     id: 'crochet',
     titre: 'Crochet du bras avant',
     duree: 1.3,
     reglages: ['depart', 'hauteur'],
+    variantes: [VARIANTE_POING_CROCHET],
     acteurs: [
       pratiquant([
         { t: 0, pose: c.depart },
@@ -410,7 +441,9 @@ function crochet(c: Ctx): Clip {
       {
         t: 0.45,
         titre: 'Impact',
-        texte: 'Bras plié à environ 90°, avant-bras parallèle au sol, poing sur le côté de la cible. Le poing arrive en fin de rotation ; l’autre main reste en garde.',
+        texte: vertical
+          ? 'Bras plié à environ 90°, avant-bras parallèle au sol. Poing vertical, pouce en haut et paume tournée vers soi, comme si on tenait une pinte : le poignet reste dans l’axe. L’autre main reste en garde.'
+          : 'Bras plié à environ 90°, coude à hauteur du poing. Poing horizontal, paume vers le sol, comme si on regardait sa montre. L’autre main reste en garde.',
       },
       texteRetour(c, 0.65, 'Le bras revient en garde par le même chemin, coude serré contre le corps.'),
     ],
@@ -460,14 +493,18 @@ export const CLIP_IDS = Object.keys(BUILDERS)
 const cache = new Map<string, Clip>()
 
 /** Clip construit pour une garde donnée (garde par défaut si rien n'est précisé). */
-export function getClip(id: string, cfg: GardeConfig = GARDE_DEFAUT): Clip | undefined {
+export function getClip(id: string, cfg: GardeConfig = GARDE_DEFAUT, v: Variantes = {}): Clip | undefined {
   const build = BUILDERS[id]
   if (!build) return undefined
   const hauteur = Math.round(Math.min(1, Math.max(0, cfg.hauteur)) * 100) / 100
-  const key = `${id}|${cfg.depart}|${hauteur}`
+  const variantes = Object.entries(v)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, x]) => `${k}=${x}`)
+    .join('&')
+  const key = `${id}|${cfg.depart}|${hauteur}|${variantes}`
   let clip = cache.get(key)
   if (!clip) {
-    clip = build(ctx({ depart: cfg.depart, hauteur }))
+    clip = build(ctx({ depart: cfg.depart, hauteur }, v))
     if (cache.size > 300) cache.clear()
     cache.set(key, clip)
   }

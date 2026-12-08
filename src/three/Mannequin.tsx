@@ -193,6 +193,16 @@ export function Mannequin({ track, playback, palette, ceinture, axes, fantome }:
         <RoundedBox args={[0.075, 0.09, 0.1]} radius={0.025} smoothness={3} castShadow>
           {sombre}
         </RoundedBox>
+        {/* pouce, replié côté paume : on voit si le poing est vertical, horizontal ou paume vers soi */}
+        <RoundedBox
+          args={[0.026, 0.024, 0.066]}
+          radius={0.01}
+          smoothness={2}
+          position={[(s === 'L' ? -1 : 1) * 0.03, 0.04, 0.012]}
+          castShadow
+        >
+          {corps}
+        </RoundedBox>
       </group>
       <group ref={set(`palm${s}`)} visible={false}>
         <RoundedBox args={[0.032, 0.085, 0.17]} radius={0.014} smoothness={3} castShadow>

@@ -1039,3 +1039,9 @@ select,
   height: 3px;
   border-radius: 2px;
 }
+
+.variante-aide {
+  flex-basis: 100%;
+  font-size: 0.78rem;
+  color: var(--muted);
+}

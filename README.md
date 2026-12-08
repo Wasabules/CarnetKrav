@@ -16,8 +16,11 @@ quitte l'appareil : la progression est enregistrée dans le navigateur (export e
   reformulées, les conditions d'examen et le lien vers le PDF officiel.
 - **Recherche** par mot, fédération, ceinture, catégorie et type de résultat.
 - **Techniques** : catalogue commun avec le nom de chaque technique dans chaque cursus et le grade où elle apparaît.
-- **Démos 3D** : garde, direct du bras avant (jab), direct du bras arrière (cross), uppercut et deux enchaînements, avec un partenaire
-  qui tient les pattes d'ours. Lecture image par image, ralenti, cinq caméras, version gaucher, trajectoire du poing.
+- **Démos 3D** : garde, direct du bras avant (jab), direct du bras arrière (cross), crochet du bras avant, uppercut et deux
+  enchaînements, avec un partenaire qui tient les pattes d'ours. Garde réglable (départ passif, semi-passif ou actif ; poings de la
+  poitrine au visage). Les frappes montrent le pivot des pieds, la rotation des hanches et des épaules (axes affichés) et
+  l'orientation du poing ; le crochet se règle poing vertical (« pinte ») ou horizontal (« montre »). Lecture image par image,
+  ralenti, six caméras dont un gros plan sur les poings, version gaucher, trajectoires du poing et du talon.
 - **Glossaire** (français, hébreu translittéré, termes à écarter) et **progression** (statut par exigence et par technique).
 
 ## Développement
@@ -37,7 +40,9 @@ npm run snap                       # toutes les captures, dans snaps/
 npm run snap -- http://localhost:4173/ uppercut   # seulement celles dont le nom contient « uppercut »
 ```
 
-Les pages acceptent des paramètres utiles pour vérifier une pose : `#/techniques/uppercut?t=0.78&cam=profil&miroir=1`.
+Les pages acceptent des paramètres utiles pour vérifier une pose : `#/techniques/uppercut?t=0.78&cam=profil&miroir=1`
+(aussi `depart=passive|semi-passive|active`, `h=0…1` pour la hauteur des poings, `poing=vertical|horizontal` pour le crochet,
+`axes=0` pour masquer les axes de rotation).
 
 ## Déploiement sur GitHub Pages
 
@@ -70,8 +75,9 @@ Une animation (`Clip`) est une suite de poses clés par acteur. Une pose donne l
 inverse calcule coudes et genoux), l'orientation du bassin, du buste et de la tête.
 
 Repère de l'acteur : +Y vers le haut, +Z vers l'avant, +X vers **sa gauche** ; angles en degrés. Les poses sont écrites pour un
-droitier en garde gauche ; la version gaucher est calculée par symétrie. Voir `src/anim/clips.ts` (garde, jab, cross, uppercut) et
-les tests de `tests/anim.test.ts`, qui vérifient la longueur des segments, l'allonge et la position des coudes.
+droitier en garde gauche ; la version gaucher est calculée par symétrie. Voir `src/anim/clips.ts` (garde, jab, cross, crochet, uppercut) et
+les tests de `tests/anim.test.ts`, qui vérifient la longueur des segments, l'allonge, la position des coudes, le pivot sur l'avant
+du pied, l'ordre de la chaîne de rotation et l'orientation du poing.
 
 ## Licence et sources
 

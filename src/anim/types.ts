@@ -98,4 +98,16 @@ export interface Clip {
   traces?: Trace[]
   /** Réglages de garde qui changent ce clip (affichés dans le lecteur). */
   reglages?: ('depart' | 'hauteur')[]
+  /** Façons de faire qui varient selon les écoles (ex. orientation du poing au crochet). */
+  variantes?: Variante[]
 }
+
+/** Choix d'exécution proposé dans le lecteur ; la première option est celle par défaut. */
+export interface Variante {
+  id: string
+  label: string
+  options: { id: string; label: string; titre: string }[]
+}
+
+/** Variantes choisies, par identifiant de variante. */
+export type Variantes = Record<string, string>

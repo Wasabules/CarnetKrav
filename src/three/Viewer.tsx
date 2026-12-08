@@ -6,11 +6,11 @@ import { isGardeConfig, type GardeConfig } from '../anim/gardes'
 import { GardeReglage } from '../components/GardeReglage'
 import { gardeDe, setGarde, useProgression } from '../progress/store'
 import { currentStep, mirrorClip, tracePoints } from '../anim/sample'
-import type { Clip } from '../anim/types'
+import type { Clip, Variante, Variantes } from '../anim/types'
 import { COULEUR_AXE_BASSIN, COULEUR_AXE_EPAULES, Mannequin, PALETTES } from './Mannequin'
 import { Playback } from './playback'
 
-export type CamPreset = 'trois-quarts' | 'profil' | 'face' | 'dessus' | 'pratiquant'
+export type CamPreset = 'trois-quarts' | 'profil' | 'face' | 'dessus' | 'pratiquant' | 'gros-plan'
 
 const CAMS: Record<CamPreset, { label: string; pos: [number, number, number]; target: [number, number, number] }> = {
   'trois-quarts': { label: '3/4', pos: [3.1, 1.6, 2.25], target: [0, 0.98, 0.6] },
@@ -18,6 +18,8 @@ const CAMS: Record<CamPreset, { label: string; pos: [number, number, number]; ta
   face: { label: 'Face', pos: [0.9, 1.5, 3.5], target: [0, 1.0, 0.3] },
   dessus: { label: 'Dessus', pos: [0.01, 3.7, 0.6], target: [0, 0.9, 0.6] },
   pratiquant: { label: 'Mes yeux', pos: [-0.35, 1.78, -1.05], target: [0.1, 1.3, 1.2] },
+  // zone d'impact des poings, pour voir la rotation du poignet
+  'gros-plan': { label: 'Gros plan', pos: [0.95, 1.85, 0.05], target: [0.03, 1.42, 0.6] },
 }
 
 const VITESSES = [0.25, 0.5, 1]
@@ -30,15 +32,17 @@ function Driver({ playback }: { playback: Playback }) {
 /** Sans partenaire, on recentre le cadrage sur le pratiquant (placé en z = 0). */
 const DECALAGE_SOLO = -0.55
 
-function Camera({ preset, solo }: { preset: CamPreset; solo: boolean }) {
+function Camera({ preset, solo, miroir }: { preset: CamPreset; solo: boolean; miroir: boolean }) {
   const ref = useRef<CameraControls>(null)
   const first = useRef(true)
   useEffect(() => {
     const c = CAMS[preset]
     const dz = solo && preset !== 'pratiquant' ? DECALAGE_SOLO : 0
-    ref.current?.setLookAt(c.pos[0], c.pos[1], c.pos[2] + dz, c.target[0], c.target[1], c.target[2] + dz, !first.current)
+    // en version gaucher, la caméra passe aussi de l'autre côté : on voit l'image miroir exacte
+    const sx = miroir ? -1 : 1
+    ref.current?.setLookAt(sx * c.pos[0], c.pos[1], c.pos[2] + dz, sx * c.target[0], c.target[1], c.target[2] + dz, !first.current)
     first.current = false
-  }, [preset, solo])
+  }, [preset, solo, miroir])
   return <CameraControls ref={ref} minDistance={1} maxDistance={8} maxPolarAngle={Math.PI * 0.495} />
 }
 
@@ -57,7 +61,15 @@ class WebGLBoundary extends Component<{ children: ReactNode }, { erreur: boolean
 interface Props {
   clipId: string
   ceinture?: string
-  initial?: { t?: number; cam?: CamPreset; pause?: boolean; miroir?: boolean; axes?: boolean; garde?: Partial<GardeConfig> }
+  initial?: {
+    t?: number
+    cam?: CamPreset
+    pause?: boolean
+    miroir?: boolean
+    axes?: boolean
+    garde?: Partial<GardeConfig>
+    variantes?: Variantes
+  }
 }
 
 export default function Viewer({ clipId, ceinture, initial }: Props) {
@@ -72,9 +84,20 @@ export default function Viewer({ clipId, ceinture, initial }: Props) {
     setLocale(undefined)
     setGarde(g)
   }
-  const clip = useMemo(() => getClip(clipId, garde), [clipId, garde])
+  const [variantes, setVariantes] = useState<Variantes>(() => initial?.variantes ?? {})
+  const clip = useMemo(() => getClip(clipId, garde, variantes), [clipId, garde, variantes])
   if (!clip) return <div className="viewer-erreur">Animation introuvable : {clipId}</div>
-  return <ViewerClip clip={clip} ceinture={ceinture} initial={initial} garde={garde} onGarde={changerGarde} />
+  return (
+    <ViewerClip
+      clip={clip}
+      ceinture={ceinture}
+      initial={initial}
+      garde={garde}
+      onGarde={changerGarde}
+      variantes={variantes}
+      onVariante={(id, option) => setVariantes((v) => ({ ...v, [id]: option }))}
+    />
+  )
 }
 
 function ViewerClip({
@@ -83,7 +106,15 @@ function ViewerClip({
   initial,
   garde,
   onGarde,
-}: { clip: Clip; garde: GardeConfig; onGarde: (g: GardeConfig) => void } & Omit<Props, 'clipId'>) {
+  variantes,
+  onVariante,
+}: {
+  clip: Clip
+  garde: GardeConfig
+  onGarde: (g: GardeConfig) => void
+  variantes: Variantes
+  onVariante: (id: string, option: string) => void
+} & Omit<Props, 'clipId'>) {
   const [miroir, setMiroir] = useState(initial?.miroir ?? false)
   const [partenaire, setPartenaire] = useState(true)
   const [trace, setTrace] = useState(true)
@@ -167,7 +198,7 @@ function ViewerClip({
               traces.map((tr) => (
                 <Line key={tr.key} points={tr.points} color={tr.couleur} lineWidth={2.5} transparent opacity={0.85} />
               ))}
-            <Camera preset={cam} solo={!aPartenaire || !partenaire} />
+            <Camera preset={cam} solo={!aPartenaire || !partenaire} miroir={miroir} />
           </Canvas>
         </WebGLBoundary>
       </div>
@@ -222,7 +253,11 @@ function ViewerClip({
           </div>
         </div>
         {clip.reglages && clip.reglages.length > 0 && (
-          <GardeReglage value={garde} onChange={onGarde} depart={clip.reglages.includes('depart')} />
+          <GardeReglage value={garde} onChange={onGarde} depart={clip.reglages.includes('depart')}>
+            {clip.variantes?.map((v) => (
+              <ChoixVariante key={v.id} variante={v} choix={variantes[v.id]} onChange={(o) => onVariante(v.id, o)} />
+            ))}
+          </GardeReglage>
         )}
         <div className="row wrap toggles">
           <label>
@@ -246,6 +281,32 @@ function ViewerClip({
           </label>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** Choix d'une variante d'exécution (la première option est celle par défaut). */
+function ChoixVariante({ variante, choix, onChange }: { variante: Variante; choix?: string; onChange: (o: string) => void }) {
+  const actif = variante.options.some((o) => o.id === choix) ? choix : variante.options[0].id
+  const option = variante.options.find((o) => o.id === actif)!
+  return (
+    <div className="garde-ligne">
+      <span className="garde-label">{variante.label}</span>
+      <div className="seg" role="radiogroup" aria-label={variante.label}>
+        {variante.options.map((o) => (
+          <button
+            key={o.id}
+            role="radio"
+            aria-checked={actif === o.id}
+            className={actif === o.id ? 'on' : ''}
+            title={o.titre}
+            onClick={() => onChange(o.id)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <span className="variante-aide">{option.titre}</span>
     </div>
   )
 }

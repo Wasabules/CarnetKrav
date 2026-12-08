@@ -60,6 +60,7 @@ export default function TechniquePage() {
               miroir: sp.get('miroir') === '1',
               axes: sp.get('axes') !== '0',
               garde: gardeParam(sp),
+              variantes: sp.get('poing') ? { poing: sp.get('poing')! } : undefined,
             }}
           />
         </Suspense>

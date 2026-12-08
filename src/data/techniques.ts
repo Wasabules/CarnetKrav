@@ -88,6 +88,7 @@ export const TECHNIQUES: Technique[] = [
       'L’épaule avant monte et protège le menton ; la main arrière reste en garde.',
       'Le pied arrière pousse dans le sol et la hanche avant tourne légèrement : c’est ce qui donne de l’allonge et du poids au coup.',
       'On frappe avec les deux premières phalanges (index et majeur).',
+      'Le poing tourne en fin de trajet pour arriver paume vers le sol ; le poignet reste droit, dans l’axe de l’avant-bras.',
       'Le retour est aussi important que l’aller.',
     ],
     erreurs: [
@@ -133,6 +134,7 @@ export const TECHNIQUES: Technique[] = [
       'La puissance vient du sol : pied, hanches, épaules, bras, dans cet ordre.',
       'Le pied arrière pivote sur l’avant du pied, talon vers l’extérieur, et le genou arrière tourne vers l’intérieur : sans ce pivot, les hanches ne peuvent pas tourner.',
       'La main avant revient protéger le visage pendant la frappe.',
+      'Comme pour le direct avant, le poing tourne en fin de trajet (paume vers le sol à l’impact), poignet droit.',
       'Le menton reste rentré derrière l’épaule qui frappe.',
     ],
     erreurs: [
@@ -174,6 +176,7 @@ export const TECHNIQUES: Technique[] = [
       'Le poing ne part pas vers l’arrière ni vers le bas avant de monter : la charge se fait avec les jambes.',
       'Le pied arrière pousse et pivote (talon vers l’extérieur), les hanches tournent et remontent : le poing monte avec le corps.',
       'Le bras reste plié (environ 90°) : ce n’est pas un coup à distance.',
+      'Paume tournée vers soi à l’impact, poignet dans l’axe de l’avant-bras.',
       'L’autre main protège le visage pendant toute la frappe.',
     ],
     erreurs: [
@@ -245,6 +248,7 @@ export const TECHNIQUES: Technique[] = [
     ],
     pointsCles: [
       'Le bras est verrouillé : c’est la rotation du corps qui porte le coup, pas le bras qui balaie.',
+      'Poing vertical, pouce en haut et paume vers soi, « comme si on tenait une pinte » : le poignet reste dans l’axe de l’avant-bras, ce qui le protège à mains nues. Certaines écoles tournent le poing paume vers le sol (« comme si on regardait sa montre ») : suivez la consigne de votre instructeur, la démo 3D montre les deux.',
       'Pas d’armé vers l’arrière : le poing part de la garde.',
       'L’autre main reste collée au visage.',
     ],

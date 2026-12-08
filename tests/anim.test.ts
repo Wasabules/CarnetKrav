@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
 import { CLIP_IDS, CLIPS, GARDE, getClip } from '../src/anim/clips'
-import { gardeActive, gardePassive, gardeSemiPassive, poseDepart, TYPES_GARDE } from '../src/anim/gardes'
+import { GARDE_DEFAUT, gardeActive, gardePassive, gardeSemiPassive, poseDepart, TYPES_GARDE } from '../src/anim/gardes'
 import { mirrorClip, mirrorPose, samplePose, sequence } from '../src/anim/sample'
 import { DIM, pointBalle, solvePose, twoBone, v } from '../src/anim/skeleton'
 
@@ -256,5 +256,69 @@ describe('mécanique des frappes (pivot et rotation)', () => {
     let maxX = -Infinity
     for (let t = 0.25; t <= 0.45; t += 0.01) maxX = Math.max(maxX, solvePose(at('crochet', t)).wristL.x)
     expect(maxX).toBeGreaterThan(j.wristL.x + 0.08)
+  })
+})
+
+describe('orientation du poing (rotation du poignet)', () => {
+  const pratiquant = (id: string, v = {}) => getClip(id, GARDE_DEFAUT, v)!.acteurs.find((a) => a.role === 'pratiquant')!.keys
+  /** Paume et pouce dans le monde, pour la main gauche (L) ou droite (R). */
+  const main = (id: string, t: number, cote: 'L' | 'R', v = {}) => {
+    const j = solvePose(samplePose(pratiquant(id, v), t))
+    const q = cote === 'L' ? j.qFistL : j.qFistR
+    const paume = new Vector3(cote === 'L' ? -1 : 1, 0, 0).applyQuaternion(q)
+    return { paume, pouce: new Vector3(0, 1, 0).applyQuaternion(q), j }
+  }
+
+  it('directs : poing horizontal à l’impact (jointures à plat, paume vers le sol)', () => {
+    for (const [id, t, cote] of [
+      ['direct-avant', 0.42, 'L'],
+      ['direct-arriere', 0.48, 'R'],
+    ] as const) {
+      const { paume } = main(id, t, cote)
+      // la ligne des jointures (perpendiculaire à la paume et à l'avant-bras) reste à plat
+      expect(Math.abs(paume.y), id).toBeGreaterThan(0.8)
+      expect(paume.y, id).toBeLessThan(0)
+      const q = cote === 'L' ? main(id, t, cote).j.qFistL : main(id, t, cote).j.qFistR
+      expect(Math.abs(new Vector3(0, 1, 0).applyQuaternion(q).y), id).toBeLessThan(0.12)
+    }
+  })
+
+  it('uppercut : paume tournée vers soi', () => {
+    const { paume, j } = main('uppercut', 0.78, 'R')
+    const versSoi = j.chest.clone().sub(j.wristR).normalize()
+    expect(paume.dot(versSoi)).toBeGreaterThan(0.5)
+  })
+
+  it('crochet « pinte » par défaut : pouce en haut, paume vers soi, sans torsion pendant le trajet', () => {
+    const { paume, pouce, j } = main('crochet', 0.45, 'L')
+    expect(pouce.y).toBeGreaterThan(0.9)
+    expect(Math.abs(paume.y)).toBeLessThan(0.3)
+    const versSoi = j.chest.clone().sub(j.wristL).normalize()
+    expect(paume.dot(versSoi)).toBeGreaterThan(0.3)
+    // le poing garde son orientation de garde : pas de vissage du poignet pendant le trajet
+    for (let t = 0.25; t <= 0.45; t += 0.01) {
+      const roll = samplePose(pratiquant('crochet'), t).handL.roll!
+      expect(roll).toBeGreaterThanOrEqual(0)
+      expect(roll).toBeLessThanOrEqual(15)
+    }
+  })
+
+  it('crochet « montre » : paume vers le sol, même bras et même pivot', () => {
+    const h = main('crochet', 0.45, 'L', { poing: 'horizontal' })
+    expect(h.paume.y).toBeLessThan(-0.9)
+    const v = main('crochet', 0.45, 'L')
+    expect(h.j.wristL.distanceTo(v.j.wristL)).toBeLessThan(1e-6)
+    expect(getClip('crochet', GARDE_DEFAUT, { poing: 'inconnu' })!.etapes).toEqual(getClip('crochet')!.etapes)
+  })
+
+  it('crochet « montre » : membres dans l’allonge pour toutes les gardes', () => {
+    for (const depart of ['passive', 'semi-passive', 'active'] as const)
+      for (const hauteur of [0, 0.5, 1]) {
+        const keys = getClip('crochet', { depart, hauteur }, { poing: 'horizontal' })!.acteurs[0].keys
+        for (const k of keys) {
+          const j = solvePose(k.pose)
+          expect(j.wristL.distanceTo(v(k.pose.handL.pos))).toBeLessThan(1e-3)
+        }
+      }
   })
 })
