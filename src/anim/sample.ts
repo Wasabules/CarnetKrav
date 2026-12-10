@@ -1,4 +1,4 @@
-import { chevilleDepuisBalle, pointBalle } from './skeleton'
+import { chevilleDepuisBalle, pointBalle, solvePose } from './skeleton'
 import type { ActorTrack, Attache, Clip, Ease, FootPose, HandPose, Key, Membre, Pose, Vec3 } from './types'
 
 export function ease(kind: Ease | undefined, u: number): number {
@@ -11,6 +11,8 @@ export function ease(kind: Ease | undefined, u: number): number {
       return 1 - (1 - u) ** 3
     case 'inOut':
       return u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2
+    case 'doux':
+      return (1 - Math.cos(Math.PI * u)) / 2
   }
 }
 
@@ -35,6 +37,7 @@ function lerpHand(a: HandPose, b: HandPose, u: number): HandPose {
     pos: lerpV(a.pos, b.pos, u),
     roll: lerpN(a.roll, b.roll, u),
     elbow: lerpV(a.elbow ?? DEFAULT_ELBOW, b.elbow ?? DEFAULT_ELBOW, u),
+    rotation: a.rotation !== undefined && b.rotation !== undefined ? lerp(a.rotation, b.rotation, u) : undefined,
     pad: a.pad && b.pad ? lerpV(a.pad, b.pad, u) : u < 0.5 ? a.pad : b.pad,
     main: u < 0.5 ? a.main : b.main,
     poignet: lerpN(a.poignet, b.poignet, u),
@@ -125,9 +128,65 @@ export function segment(keys: Key[], t: number): { a: Pose; b: Pose; u: number }
   return { a: k0.pose, b: k1.pose, u: ease(k1.ease, (t - k0.t) / (k1.t - k0.t)) }
 }
 
+/** Place réelle des coudes dans une pose clé, une fois l'épaule prise en compte (calculée une fois par pose). */
+const coudesDejaCalcules = new WeakMap<Pose, { L: Vec3; R: Vec3 }>()
+export function coudesResolus(p: Pose): { L: Vec3; R: Vec3 } {
+  let r = coudesDejaCalcules.get(p)
+  if (!r) {
+    const j = solvePose(p)
+    r = { L: j.directionCoudeL, R: j.directionCoudeR }
+    coudesDejaCalcules.set(p, r)
+  }
+  return r
+}
+
+/**
+ * Interpolation de deux poses où le coude va de sa place réelle à la clé a à sa place réelle à
+ * la clé b. Mélanger les indications de l'auteur, elles, peut traverser l'axe du bras (le coude
+ * bascule d'un coup) ou une place que l'épaule refuse. Une rotation du bras donnée aux deux clés
+ * est interpolée telle quelle.
+ */
+export function mixPoseAnatomique(a: Pose, b: Pose, u: number): Pose {
+  const m = mixPose(a, b, u)
+  const ca = coudesResolus(a)
+  const cb = coudesResolus(b)
+  m.handL = { ...m.handL, elbow: tourner(ca.L, cb.L, u) }
+  m.handR = { ...m.handR, elbow: tourner(ca.R, cb.R, u) }
+  return m
+}
+
+/**
+ * Direction du coude entre deux clés. Mélange simple tant que les deux directions sont proches ;
+ * quand elles sont presque opposées (d'« en haut » à « en bas »), le mélange passerait par zéro
+ * et le coude sauterait : on tourne alors sur l'arc, par l'extérieur du bras.
+ */
+function tourner(a: Vec3, b: Vec3, u: number): Vec3 {
+  const na = Math.hypot(...a) || 1
+  const nb = Math.hypot(...b) || 1
+  const va: Vec3 = [a[0] / na, a[1] / na, a[2] / na]
+  const vb: Vec3 = [b[0] / nb, b[1] / nb, b[2] / nb]
+  const cos = Math.max(-1, Math.min(1, va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2]))
+  if (cos > -0.9) return lerpV(a, b, u)
+  let w: Vec3
+  if (cos < -0.9995) {
+    // directions opposées : on passe par l'extérieur (perpendiculaire à a, du côté du bras)
+    const ext: Vec3 = [1, 0, 0]
+    const d = ext[0] * va[0]
+    w = [ext[0] - d * va[0], -d * va[1], -d * va[2]]
+    const n = Math.hypot(...w) || 1
+    w = [w[0] / n, w[1] / n, w[2] / n]
+    const ang = Math.PI * u
+    return [va[0] * Math.cos(ang) + w[0] * Math.sin(ang), va[1] * Math.cos(ang) + w[1] * Math.sin(ang), va[2] * Math.cos(ang) + w[2] * Math.sin(ang)]
+  }
+  const omega = Math.acos(cos)
+  const s0 = Math.sin((1 - u) * omega) / Math.sin(omega)
+  const s1 = Math.sin(u * omega) / Math.sin(omega)
+  return [va[0] * s0 + vb[0] * s1, va[1] * s0 + vb[1] * s1, va[2] * s0 + vb[2] * s1]
+}
+
 export function samplePose(keys: Key[], t: number): Pose {
   const { a, b, u } = segment(keys, t)
-  return u === 0 ? a : mixPose(a, b, u)
+  return u === 0 ? a : mixPoseAnatomique(a, b, u)
 }
 
 // ---------------------------------------------------------------------------

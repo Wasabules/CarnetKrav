@@ -92,7 +92,7 @@ const dan1 = dan(
       {
         id: 'ffk2627-dan-1-uv5-a',
         texte: 'Défenses contre bâton (de haut en bas, latéral) et couteau (attaques et menaces), main droite et main gauche',
-        techniques: ['defense-baton-circulaire'],
+        techniques: ['defense-baton-haut', 'defense-baton-circulaire'],
       },
     ]),
     uv('dan-1', 6, 'Épreuve de combat sans arme', 'Assaut de 2 minutes, jugé sur l’attitude et non sur le résultat. Protections et protège-dents obligatoires.', [

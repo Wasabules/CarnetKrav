@@ -2,6 +2,7 @@ import { GARDE_DEFAUT, type GardeConfig } from '../gardes'
 import type { Clip, Variantes } from '../types'
 import { crochet } from './crochet'
 import { defenseBatonCirculaire } from './defense-baton-circulaire'
+import { defenseBatonHaut } from './defense-baton-haut'
 import { directArriere } from './direct-arriere'
 import { directAvant } from './direct-avant'
 import { enchainementDirects, enchainementTrois } from './enchainements'
@@ -23,6 +24,7 @@ const BUILDERS: Record<string, (c: Ctx) => Clip> = {
   'enchainement-directs': enchainementDirects,
   'enchainement-direct-direct-uppercut': enchainementTrois,
   'defense-baton-circulaire': defenseBatonCirculaire,
+  'defense-baton-haut': defenseBatonHaut,
 }
 
 export const CLIP_IDS = Object.keys(BUILDERS)

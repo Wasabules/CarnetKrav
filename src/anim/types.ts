@@ -15,7 +15,12 @@
  */
 export type Vec3 = [number, number, number]
 
-export type Ease = 'linear' | 'inOut' | 'out' | 'in'
+/**
+ * Courbe d'avancement entre deux clés. `inOut` (cubique) part et arrive lentement mais triple la
+ * vitesse moyenne au milieu : bon pour un coup sec. `doux` (sinusoïde, ×1,6 au milieu) convient
+ * aux déplacements du corps entier (bond, pas).
+ */
+export type Ease = 'linear' | 'inOut' | 'out' | 'in' | 'doux'
 
 /** Forme de la main. */
 export type FormeMain = 'poing' | 'ouverte' | 'saisie'
@@ -40,8 +45,17 @@ export interface HandPose {
    * + = pronation (paume vers le sol, jusqu'à ~90°), − = supination (paume vers le haut).
    */
   roll?: number
-  /** Direction indicative du coude dans le repère du buste : [extérieur, haut, avant]. */
+  /**
+   * Direction indicative du coude dans le repère du buste : [extérieur, haut, avant]. Si l'épaule
+   * ne permet pas cette place, le coude prend la place permise la plus proche (jamais à l'envers).
+   */
   elbow?: Vec3
+  /**
+   * Rotation du bras dans l'épaule, en degrés (+ = externe : avant-bras qui s'ouvre vers
+   * l'extérieur ; − = interne). Prioritaire sur `elbow`. La scène la calcule à chaque clé et
+   * l'interpole entre les clés : le coude ne bascule jamais d'un coup.
+   */
+  rotation?: number
   /** Normale d'une patte d'ours tenue par cette main (repère acteur). */
   pad?: Vec3
   /** Forme de la main (poing fermé par défaut). */
@@ -149,6 +163,11 @@ export interface Clip {
   traces?: Trace[]
   /** Réglages de garde qui changent ce clip (affichés dans le lecteur). */
   reglages?: ('depart' | 'hauteur')[]
+  /**
+   * Cadrage des caméras pour ce clip : `hauteur` monte la visée (en mètres), `recul` éloigne la
+   * caméra (facteur). Pour les techniques qui se passent haut (bâton levé au-dessus de la tête).
+   */
+  cadrage?: { hauteur?: number; recul?: number }
   /** Façons de faire qui varient selon les écoles (ex. orientation du poing au crochet). */
   variantes?: Variante[]
   objets?: Objet[]

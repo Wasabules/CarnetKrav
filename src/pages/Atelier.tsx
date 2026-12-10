@@ -168,6 +168,7 @@ const TYPES_PROBLEME: Record<Probleme['type'], string> = {
   contact: 'Contact',
   equilibre: 'Équilibre',
   regle: 'Point clé',
+  vitesse: 'Vitesse',
 }
 
 function Edition({ base, initial }: { base: Clip; initial: { acteur?: string; cle?: number; eff?: Effecteur; cam?: CamPreset } }) {

@@ -72,17 +72,20 @@ export function Driver({ playback }: { playback: Playback }) {
 /** Sans partenaire, on recentre le cadrage sur le pratiquant (placé en z = 0). */
 const DECALAGE_SOLO = -0.55
 
-function Camera({ preset, solo, miroir }: { preset: CamPreset; solo: boolean; miroir: boolean }) {
+function Camera({ preset, solo, miroir, cadrage }: { preset: CamPreset; solo: boolean; miroir: boolean; cadrage?: Clip['cadrage'] }) {
   const ref = useRef<CameraControls>(null)
   const first = useRef(true)
+  const hauteur = preset === 'pratiquant' ? 0 : (cadrage?.hauteur ?? 0)
+  const recul = preset === 'pratiquant' ? 1 : (cadrage?.recul ?? 1)
   useEffect(() => {
     const c = CAMS[preset]
     const dz = solo && preset !== 'pratiquant' ? DECALAGE_SOLO : 0
     // en version gaucher, la caméra passe aussi de l'autre côté : on voit l'image miroir exacte
     const sx = miroir ? -1 : 1
-    ref.current?.setLookAt(sx * c.pos[0], c.pos[1], c.pos[2] + dz, sx * c.target[0], c.target[1], c.target[2] + dz, !first.current)
+    const p = c.pos.map((x, i) => c.target[i] + (x - c.target[i]) * recul)
+    ref.current?.setLookAt(sx * p[0], p[1] + hauteur, p[2] + dz, sx * c.target[0], c.target[1] + hauteur, c.target[2] + dz, !first.current)
     first.current = false
-  }, [preset, solo, miroir])
+  }, [preset, solo, miroir, hauteur, recul])
   return <CameraControls ref={ref} minDistance={1} maxDistance={8} maxPolarAngle={Math.PI * 0.495} />
 }
 
@@ -223,7 +226,7 @@ function ViewerClip({
               ))}
             {shown.objets && <Objets objets={shown.objets} playback={playback} scene={lire} />}
             {aImpacts && <Impacts clip={shown} playback={playback} />}
-            <Camera preset={cam} solo={!aPartenaire || !partenaire} miroir={miroir} />
+            <Camera preset={cam} solo={!aPartenaire || !partenaire} miroir={miroir} cadrage={clip.cadrage} />
           </Canvas>
         </WebGLBoundary>
       </div>

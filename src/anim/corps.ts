@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
+import { AMPLITUDE_EPAULE } from './epaule'
 import { BALLE_PIED, TALON_PIED, v, type Joints } from './skeleton'
 import type { Pose } from './types'
 
@@ -179,6 +180,8 @@ export function repere(j: Joints, nom: string): Vector3 {
       return avec(j.head, j.qHead, 0.065 * x, -0.06, 0.045)
     case 'tempe':
       return avec(j.head, j.qHead, 0.085 * x, 0.02, 0.03)
+    case 'oreille':
+      return avec(j.head, j.qHead, 0.075 * x, 0, -0.01)
     case 'gorge':
       return avec(j.neck, j.qChest, 0, -0.01, 0.05)
     case 'nuque':
@@ -191,6 +194,11 @@ export function repere(j: Joints, nom: string): Vector3 {
       return avec(j.spineMid, j.qSpineMid, 0, 0, 0.1)
     case 'basVentre':
       return avec(j.hips, j.qHips, 0, -0.08, 0.1)
+    case 'entrejambe':
+      return avec(j.hips, j.qHips, 0, -0.15, 0.07)
+    case 'aisselle':
+      // creux sous l'épaule, sur la peau des côtes : là où l'on serre un bras enroulé
+      return avec(s.epaule, j.qChest, -0.01 * x, -0.12, 0)
     case 'epaule':
       return s.epaule.clone()
     case 'bras':
@@ -219,6 +227,24 @@ export function repere(j: Joints, nom: string): Vector3 {
     }
   }
   throw new Error(`Repère inconnu : ${nom}`)
+}
+
+/**
+ * Rayon du membre autour d'un repère pris sur son axe (bras, avant-bras, poignet…) : un contact
+ * parfait laisse cette distance entre la surface qui touche et le repère. 0 pour un point de surface.
+ */
+export function rayonRepere(nom: string): number {
+  switch (nom.replace(/[LR]$/, '')) {
+    case 'bras':
+      return RAYON.bras
+    case 'avantBras':
+    case 'avantBrasPoignet':
+    case 'poignet':
+    case 'coude':
+      return RAYON.avantBras
+    default:
+      return 0
+  }
 }
 
 export interface Surface {
@@ -256,6 +282,11 @@ export function surface(j: Joints, nom: string): Surface {
     case 'coude': {
       const n = s.coude.clone().sub(milieu(s.epaule, s.poignet)).normalize()
       return { point: s.coude.clone().addScaledVector(n, RAYON.avantBras), normale: n }
+    }
+    case 'genou': {
+      // dessus du genou plié, celui qui frappe (coup de genou)
+      const n = s.genou.clone().sub(s.hanche).normalize()
+      return { point: s.genou.clone().addScaledVector(n, RAYON.jambe), normale: n }
     }
     case 'tibia': {
       const axe = s.cheville.clone().sub(s.genou).normalize()
@@ -301,6 +332,8 @@ export function angles(p: Pose, j: Joints) {
     const s = cote(j, c)
     const h = c === 'L' ? p.handL : p.handR
     out[`coude${c}`] = flexion(s.epaule, s.coude, s.poignet)
+    out[`rotationBras${c}`] = c === 'L' ? j.rotationBrasL : j.rotationBrasR
+    out[`horsConeEpaule${c}`] = c === 'L' ? j.horsConeL : j.horsConeR
     out[`genou${c}`] = flexion(s.hanche, s.genou, s.cheville)
     out[`pronation${c}`] = h.roll ?? 0
     out[`poignet${c}`] = h.poignet ?? 0
@@ -322,6 +355,8 @@ export const LIMITES: Record<string, [number, number]> = {
   teteFlexion: [-40, 60],
   teteInclinaison: [-40, 40],
   coude: [0, 160],
+  rotationBras: AMPLITUDE_EPAULE.rotation,
+  horsConeEpaule: [0, 2],
   genou: [0, 150],
   pronation: [-95, 100],
   poignet: [-75, 75],

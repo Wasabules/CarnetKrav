@@ -85,13 +85,15 @@ sont **reformulées**, jamais copiées : le texte officiel reste accessible par 
 | --- | --- |
 | `types.ts` | Format des clips : acteurs, poses clés, étapes, contacts, objets, règles |
 | `skeleton.ts` | Squelette et cinématique inverse ; rotation de l'avant-bras mesurée comme en anatomie (+ pronation, − supination) |
-| `sample.ts` | Interpolation des clés, miroir gaucher, enchaînements |
+| `epaule.ts` | Mobilité réelle de l'épaule : cône permis pour le bras, rotation du bras ; un coude demandé à un endroit impossible est replacé à la place permise la plus proche |
+| `sample.ts` | Interpolation des clés (le coude suit des directions déjà résolues : il ne se retourne pas), miroir gaucher, enchaînements |
 | `corps.ts` | Modèle du corps : volumes (dessin et collisions), masses et équilibre, repères (menton, foie, poignet…), surfaces (phalanges, face musculaire de l'avant-bras, cubitus…), limites articulaires |
 | `scene.ts` | Scène à plusieurs acteurs : cibles relatives à un autre acteur (`sur`), recul après impact, analyse des contacts, trajectoires |
 | `objets.ts` | Bâton, couteau, pistolet d'entraînement tenus en main ; `orienterObjet` calcule la rotation de l'avant-bras pour pointer l'objet |
-| `collisions.ts` | Volumes qui se traversent (dans un acteur, entre acteurs, avec un objet), contacts prévus excusés |
+| `collisions.ts` | Volumes qui se traversent (dans un acteur, entre acteurs, avec un objet) ; un contact prévu laisse les deux membres se toucher, sans se traverser (3,5 cm au plus, 9 cm pour une main qui saisit) |
 | `regles.ts` | Points clés pédagogiques vérifiables (menton rentré, pivot, face de blocage, objet loin de la tête…) |
-| `controles.ts` | Contrôle complet d'un clip : limites, sol, collisions, contacts, équilibre, points clés |
+| `controles.ts` | Contrôle complet d'un clip, tous les 10 ms : limites, sol, collisions (balayage pour les objets rapides), vitesses des articulations, contacts atteints et tenus jusqu'au bout, équilibre, points clés |
+| `poser.ts` | Écrire par intention : `rollPourFace` / `presenterFaces` (présenter une face de l'avant-bras), `decalageAvantBras`, `atteindre` (ajuster une main ou un pied jusqu'à ce qu'un contact porte), `faceVers`, `orienterObjetAuxCles` |
 | `edition.ts` | Modifications de clés et export TypeScript (atelier) |
 
 ### Ajouter une animation
@@ -104,7 +106,9 @@ Repère de l'acteur : +Y vers le haut, +Z vers l'avant, +X vers **sa gauche** ; 
 droitier en garde gauche ; la version gaucher est calculée par symétrie.
 
 1. Créer `src/anim/techniques/<technique>.ts` (voir `crochet.ts` pour une frappe, `defense-baton-circulaire.ts` pour deux acteurs et
-   un objet) et l'ajouter au registre `index.ts`.
+   un objet, `defense-baton-haut.ts` pour un bras serré sous l'aisselle et des contacts ajustés avec `atteindre`) et l'ajouter
+   au registre `index.ts`. Qui suit qui (`sur`) peut changer d'une clé à l'autre, mais deux acteurs ne peuvent pas se suivre
+   l'un l'autre sur le même intervalle. Pour une technique qui se passe haut, `cadrage` monte et recule les caméras.
 2. Déclarer les **contacts** (qui touche quoi, à quel instant) et les **règles** (points clés) : ils sont vérifiés et affichés.
 3. Régler les poses dans l'atelier, puis coller l'export dans le fichier.
 4. `npm test` : `tests/moteur.test.ts` passe chaque démo au contrôle complet, pour toutes les gardes et en gaucher.

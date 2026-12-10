@@ -227,7 +227,12 @@ const bleue: Grade = {
     uv('bleue', 3, 'Chutes et roulades', 'Chute amortie sur les avant-bras.'),
     uv('bleue', 4, 'Techniques en garde et de combat', 'Coup de talon de haut en bas ; défenses contre coups de pied de côté, circulaire et retourné ; fauchages, projections de hanche et d’épaule, crochetages.'),
     uv('bleue', 5, 'Sol', 'Dégagements au sol : agresseur dans la garde, étranglements en position montée ou de côté, guillotine.'),
-    uv('bleue', 6, 'Armes blanches', 'Couteau : esquives, parades et contrôle du bras armé. Bâton : défenses contre coups de haut en bas, circulaires, en revers et bas.'),
+    {
+      ...uv('bleue', 6, 'Armes blanches', 'Couteau : esquives, parades et contrôle du bras armé. Bâton : défenses contre coups de haut en bas, circulaires, en revers et bas.'),
+      exigences: [
+        { id: 'fekm26-bleue-uv6-a', texte: 'Bâton : défenses contre coups de haut en bas et circulaires', techniques: ['defense-baton-haut', 'defense-baton-circulaire'] },
+      ],
+    },
     uv('bleue', 7, 'Combat', 'Combat au corps à corps (tête, coudes, genoux), puis combat 2 × 2 minutes.'),
   ],
 }

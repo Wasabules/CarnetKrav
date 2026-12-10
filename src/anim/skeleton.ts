@@ -1,4 +1,5 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
+import { resoudreBras } from './epaule'
 import type { FormeMain, HandPose, Pose, Vec3 } from './types'
 
 /** Proportions du mannequin (mètres), pour un adulte d'environ 1,75 m. */
@@ -81,12 +82,20 @@ export interface Joints {
   /** Repère de la main (avant-bras + flexion et inclinaison du poignet). */
   qFistL: Quaternion
   mainL: FormeMain
+  /** Rotation du bras dans l'épaule (degrés, + = externe) et dépassement du cône de l'épaule (degrés). */
+  rotationBrasL: number
+  horsConeL: number
+  /** Place réelle du coude : direction [extérieur, haut, avant] dans le repère du buste (même repère que `elbow`). */
+  directionCoudeL: Vec3
   shoulderR: Vector3
   elbowR: Vector3
   wristR: Vector3
   qForeArmR: Quaternion
   qFistR: Quaternion
   mainR: FormeMain
+  rotationBrasR: number
+  horsConeR: number
+  directionCoudeR: Vec3
   hipL: Vector3
   kneeL: Vector3
   ankleL: Vector3
@@ -129,14 +138,22 @@ function handQuat(qForeArm: Quaternion, poignet: number, inclinaison: number, si
 
 function solveArm(side: 1 | -1, shoulder: Vector3, hand: HandPose, qChest: Quaternion) {
   const hint = hand.elbow ?? [0.25, -1, 0.2]
-  const pole = shoulder
-    .clone()
-    .add(new Vector3(hint[0] * side, hint[1], hint[2]).normalize().applyQuaternion(qChest))
-  const { mid, end, perp } = twoBone(shoulder, v(hand.pos), DIM.upperArm, DIM.foreArm, pole)
-  const qForeArm = foreArmQuat(mid, end, perp, qChest, hand.roll ?? 0, side)
+  const indice = new Vector3(hint[0] * side, hint[1], hint[2]).normalize().applyQuaternion(qChest)
+  const qi = qChest.clone().invert()
+  const versBuste = (w: Vector3) => {
+    const l = w.clone().applyQuaternion(qi)
+    l.x *= side
+    return l
+  }
+  const r = resoudreBras(shoulder, v(hand.pos), DIM.upperArm, DIM.foreArm, indice, versBuste, hand.rotation)
+  const mid = r.coude
+  const end = r.poignet
+  const qForeArm = foreArmQuat(mid, end, r.perp, qChest, hand.roll ?? 0, side)
   const qFist = handQuat(qForeArm, hand.poignet ?? 0, hand.inclinaison ?? 0, side)
   const pad = hand.pad ? { pos: end.clone(), normal: v(hand.pad).normalize() } : undefined
-  return { elbow: mid, wrist: end, qForeArm, qFist, pad, main: hand.main ?? 'poing' }
+  const dc = versBuste(r.perp)
+  const directionCoude: Vec3 = [dc.x, dc.y, dc.z]
+  return { elbow: mid, wrist: end, qForeArm, qFist, pad, main: hand.main ?? 'poing', rotation: r.rotation, horsCone: r.horsCone, directionCoude }
 }
 
 /**
@@ -227,12 +244,18 @@ export function solvePose(p: Pose): Joints {
     qForeArmL: armL.qForeArm,
     qFistL: armL.qFist,
     mainL: armL.main,
+    rotationBrasL: armL.rotation,
+    horsConeL: armL.horsCone,
+    directionCoudeL: armL.directionCoude,
     shoulderR,
     elbowR: armR.elbow,
     wristR: armR.wrist,
     qForeArmR: armR.qForeArm,
     qFistR: armR.qFist,
     mainR: armR.main,
+    rotationBrasR: armR.rotation,
+    horsConeR: armR.horsCone,
+    directionCoudeR: armR.directionCoude,
     hipL,
     kneeL: legL.knee,
     ankleL: legL.ankle,

@@ -86,15 +86,30 @@ export function volumesDeSurface(surfaceOuRepere: string): string[] {
   if (['phalanges', 'paume', 'main', 'poignet', 'patte'].includes(nom)) return [`main${c}`, `avantBras${c}`]
   if (['avantBrasMusculaire', 'avantBrasDos', 'cubitus', 'radius', 'avantBras', 'avantBrasPoignet', 'coude'].includes(nom))
     return [`avantBras${c}`, `main${c}`, `bras${c}`]
-  if (nom === 'menton' || nom === 'machoire' || nom === 'nez' || nom === 'tempe') return ['tete']
-  if (['bras', 'epaule'].includes(nom)) return [`bras${c}`, `avantBras${c}`, 'epaules']
+  if (['menton', 'machoire', 'nez', 'tempe', 'oreille', 'tete'].includes(nom)) return ['tete']
+  if (['entrejambe', 'basVentre'].includes(nom)) return ['bassin', 'abdomen', 'cuisseL', 'cuisseR']
+  if (nom === 'aisselle') return [`bras${c}`, 'thorax', 'epaules']
+  // un bras serré ou enroulé touche aussi le côté du buste
+  if (['bras', 'epaule'].includes(nom)) return [`bras${c}`, `avantBras${c}`, 'epaules', 'thorax']
+  if (['plexus', 'foie', 'ventre'].includes(nom)) return ['thorax', 'abdomen']
   if (['tibia', 'genou', 'cheville'].includes(nom)) return [`jambe${c}`, `pied${c}`, `cuisse${c}`]
   return []
 }
 
 /**
- * Collisions à l'instant `t` : un membre dans son propre corps, ou un acteur dans l'autre.
- * Les contacts déclarés dans le clip (frappe, blocage, saisie) sont permis autour de leur instant.
+ * Enfoncement admis entre deux volumes qui se touchent comme prévu (frappe, blocage, saisie) :
+ * les muscles s'écrasent un peu, mais un avant-bras ne passe pas à travers un autre.
+ */
+export const ENFONCEMENT_CONTACT = 0.035
+/** Une main qui saisit se referme autour du membre : son volume recouvre celui qu'elle tient. */
+export const ENFONCEMENT_SAISIE = 0.09
+/** La tête est une sphère qui déborde des oreilles : un bras collé contre elle s'y enfonce un peu. */
+const TOLERANCE_TETE_BRAS = 0.035
+
+/**
+ * Collisions à l'instant `t` : un membre dans son propre corps, un acteur dans l'autre, un objet
+ * dans un corps (y compris celui qui le tient). Autour d'un contact déclaré dans le clip, les deux
+ * membres concernés peuvent se toucher, sans se traverser.
  */
 export function collisions(clip: Clip, sc: Scene, t: number, tolerance = 0.02): Collision[] {
   const vols = new Map([...sc].map(([id, a]) => [id, capsules(a.monde)]))
@@ -114,16 +129,23 @@ export function collisions(clip: Clip, sc: Scene, t: number, tolerance = 0.02): 
         if (e > tolerance) out.push({ t, a: { acteur: id, volume: x.id }, b: { acteur: id, volume: y.id }, enfoncement: e })
       }
     }
+    // le haut du bras contre sa propre tête (bras levé, oreille collée au bras)
+    const tete = caps.find((c) => c.id === 'tete')!
+    for (const x of caps.filter((c) => c.id === 'brasL' || c.id === 'brasR')) {
+      const e = enfoncement(x, tete)
+      if (e > TOLERANCE_TETE_BRAS) out.push({ t, a: { acteur: id, volume: x.id }, b: { acteur: id, volume: 'tete' }, enfoncement: e })
+    }
   }
-  // objets (bâton, lame…) : ils ne doivent pas traverser le corps d'un autre acteur,
-  // sauf contact prévu avec l'objet (`de.acteur` = id de l'objet)
+  // objets (bâton, lame…) : ils ne traversent aucun corps, sauf contact prévu avec l'objet
+  // (`de.acteur` = id de l'objet) ; chez celui qui le tient, seule la main qui serre le touche
   for (const o of etatsObjets(clip.objets, sc, t)) {
     const excuse = (clip.contacts ?? []).some((c) => c.de.acteur === o.objet.id && t >= c.t - 0.1 && t <= (c.jusqua ?? c.t) + 0.12)
     if (excuse) continue
     const vol = { id: o.objet.id, a: o.dangereux.a, b: o.dangereux.b, r: o.rayon }
+    const tenue = [`main${o.porteur.main}`, `avantBras${o.porteur.main}`]
     for (const [id, caps] of vols) {
-      if (id === o.porteur.acteur) continue
       for (const y of caps) {
+        if (id === o.porteur.acteur && tenue.includes(y.id)) continue
         const e = enfoncement(vol, y)
         if (e > tolerance) out.push({ t, a: { acteur: 'objet', volume: o.objet.id }, b: { acteur: id, volume: y.id }, enfoncement: e })
       }
@@ -132,28 +154,34 @@ export function collisions(clip: Clip, sc: Scene, t: number, tolerance = 0.02): 
   const ids = [...vols.keys()]
   for (let i = 0; i < ids.length; i++)
     for (let k = i + 1; k < ids.length; k++) {
-      const excuses = excusesContacts(clip, ids[i], ids[k], t)
+      const prevus = contactsPrevus(clip, ids[i], ids[k], t)
       for (const x of vols.get(ids[i])!)
         for (const y of vols.get(ids[k])!) {
-          if (excuses.has(`${ids[i]}:${x.id}`) || excuses.has(`${ids[k]}:${y.id}`)) continue
+          // seuls les deux membres d'un contact prévu peuvent se toucher, et sans se traverser
+          let max = tolerance
+          for (const c of prevus)
+            if (c.vols.has(`${ids[i]}:${x.id}`) && c.vols.has(`${ids[k]}:${y.id}`)) max = Math.max(max, c.max)
           const e = enfoncement(x, y)
-          if (e > tolerance) out.push({ t, a: { acteur: ids[i], volume: x.id }, b: { acteur: ids[k], volume: y.id }, enfoncement: e })
+          if (e > max)
+            out.push({ t, a: { acteur: ids[i], volume: x.id }, b: { acteur: ids[k], volume: y.id }, enfoncement: e })
         }
     }
   return out
 }
 
-/** Volumes autorisés à toucher l'autre acteur autour d'un contact prévu. */
-function excusesContacts(clip: Clip, a: string, b: string, t: number): Set<string> {
-  const out = new Set<string>()
+/** Contacts prévus entre deux acteurs autour de `t` : volumes concernés et enfoncement admis. */
+function contactsPrevus(clip: Clip, a: string, b: string, t: number): { vols: Set<string>; max: number }[] {
+  const out: { vols: Set<string>; max: number }[] = []
   for (const c of clip.contacts ?? []) {
     const fin = c.jusqua ?? c.t
     // un bras qui vient bloquer ou saisir frôle déjà sa cible juste avant l'instant prévu
     if (t < c.t - 0.12 || t > fin + 0.12) continue
     const acteurs = [c.de.acteur, c.sur.acteur]
     if (!acteurs.includes(a) || !acteurs.includes(b)) continue
-    for (const vol of volumesDeSurface(c.de.surface)) out.add(`${c.de.acteur}:${vol}`)
-    for (const vol of volumesDeSurface(c.sur.repere)) out.add(`${c.sur.acteur}:${vol}`)
+    const vols = new Set<string>()
+    for (const vol of volumesDeSurface(c.de.surface)) vols.add(`${c.de.acteur}:${vol}`)
+    for (const vol of volumesDeSurface(c.sur.repere)) vols.add(`${c.sur.acteur}:${vol}`)
+    out.push({ vols, max: c.type === 'saisie' ? ENFONCEMENT_SAISIE : ENFONCEMENT_CONTACT })
   }
   return out
 }

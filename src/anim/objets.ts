@@ -116,5 +116,6 @@ export function orienterObjet(p: Pose, main: 'handL' | 'handR', direction: Vec3)
   const angle = plan.lengthSq() < 1e-8 ? 0 : Math.atan2(axe.dot(new Vector3().crossVectors(y0, plan.normalize())), y0.dot(plan)) * R2D
   const inclinaison = borne(-Math.asin(borne(d.dot(axe), -1, 1)) * R2D, -35, 25)
   const r1 = (x: number) => Math.round(x * 10) / 10
-  return { ...p, [main]: { ...p[main], roll: r1(angle * cote), poignet: 0, inclinaison: r1(inclinaison) } }
+  // l'avant-bras ne tourne pas au-delà de ce que permettent pronation et supination
+  return { ...p, [main]: { ...p[main], roll: r1(borne(angle * cote, -95, 100)), poignet: 0, inclinaison: r1(inclinaison) } }
 }

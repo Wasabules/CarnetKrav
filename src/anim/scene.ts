@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
-import { repere, surface } from './corps'
+import { repere, surface, rayonRepere } from './corps'
 import { etatObjet } from './objets'
-import { mixPose, segment } from './sample'
+import { mixPoseAnatomique, segment } from './sample'
 import { quatYXZ, solvePose, v, type Joints } from './skeleton'
 import type { ActorTrack, Clip, Contact, HandPose, Pose, Trace } from './types'
 
@@ -53,19 +53,24 @@ export function jointsMonde(track: ActorTrack, j: Joints): Joints {
   return out as unknown as Joints
 }
 
-/** Ordre de calcul : un acteur qui s'accroche à un autre est calculé après lui. */
-function ordre(clip: Clip): ActorTrack[] {
+/**
+ * Ordre de calcul à l'instant `t` : un acteur qui s'accroche à un autre est calculé après lui.
+ * Seules comptent les deux clés qui encadrent `t` : qui suit qui peut changer au cours d'une
+ * technique (le défenseur va chercher le poignet, puis c'est le bras saisi qui suit sa main).
+ */
+function ordre(clip: Clip, t: number): ActorTrack[] {
   const deps = new Map<string, Set<string>>()
   for (const a of clip.acteurs) {
     const d = new Set<string>()
-    for (const k of a.keys) for (const h of [k.pose.handL, k.pose.handR]) if (h.sur && h.sur.acteur !== a.id) d.add(h.sur.acteur)
+    const { a: k0, b: k1 } = segment(a.keys, t)
+    for (const p of [k0, k1]) for (const h of [p.handL, p.handR]) if (h.sur && h.sur.acteur !== a.id) d.add(h.sur.acteur)
     deps.set(a.id, d)
   }
   const fait = new Set<string>()
   const out: ActorTrack[] = []
   while (out.length < clip.acteurs.length) {
     const pret = clip.acteurs.find((a) => !fait.has(a.id) && [...deps.get(a.id)!].every((d) => fait.has(d)))
-    if (!pret) throw new Error(`Accroches circulaires entre acteurs dans « ${clip.id} »`)
+    if (!pret) throw new Error(`Accroches circulaires entre acteurs dans « ${clip.id} » à t = ${t}`)
     fait.add(pret.id)
     out.push(pret)
   }
@@ -111,9 +116,9 @@ function avecRecul(p: Pose, track: ActorTrack, clip: Clip, t: number): Pose {
 
 export function scene(clip: Clip, t: number, options: { recul?: boolean } = {}): Scene {
   const sc: Scene = new Map()
-  for (const track of ordre(clip)) {
+  for (const track of ordre(clip, t)) {
     const { a, b, u } = segment(track.keys, t)
-    let pose = u === 0 ? resoudre(a, track, sc) : mixPose(resoudre(a, track, sc), resoudre(b, track, sc), u)
+    let pose = u === 0 ? resoudre(a, track, sc) : mixPoseAnatomique(resoudre(a, track, sc), resoudre(b, track, sc), u)
     if (options.recul !== false) pose = avecRecul(pose, track, clip, t)
     const local = solvePose(pose)
     sc.set(track.id, { track, pose, local, monde: jointsMonde(track, local) })
@@ -173,7 +178,8 @@ export function analyseContacts(clip: Clip): Map<string, InfoContact> {
       contact: c,
       point: s.point,
       cible,
-      ecart: s.point.distanceTo(cible),
+      // jour entre les deux surfaces (un repère pris sur l'axe d'un membre est à son rayon de la peau)
+      ecart: Math.max(0, s.point.distanceTo(cible) - rayonRepere(c.sur.repere)),
       direction: mouvement.lengthSq() > 1e-10 ? mouvement.normalize() : s.normale.clone(),
       vitesse,
       normale: s.normale,
