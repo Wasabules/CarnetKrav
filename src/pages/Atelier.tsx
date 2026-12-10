@@ -17,7 +17,8 @@ import { Mannequin, PALETTES } from '../three/Mannequin'
 import { Objets } from '../three/Objets'
 import { Playback } from '../three/playback'
 import { PointsCles } from '../three/PointsCles'
-import { CAMS, Decor, Driver, type CamPreset } from '../three/Viewer'
+import { camDepuis, type CamPreset } from '../three/cameras'
+import { CAMS, Decor, Driver } from '../three/Viewer'
 
 /*
  * Atelier (page cachée, #/atelier) : pour régler une technique clé par clé.
@@ -173,7 +174,7 @@ function Edition({ base, initial }: { base: Clip; initial: { acteur?: string; cl
   const [clip, setClip] = useState(base)
   const [acteur, setActeur] = useState(initial.acteur && base.acteurs.some((a) => a.id === initial.acteur) ? initial.acteur : base.acteurs[0].id)
   const track = clip.acteurs.find((a) => a.id === acteur)!
-  const [cle, setCle] = useState(Math.min(initial.cle ?? 0, track.keys.length - 1))
+  const [cle, setCle] = useState(Math.max(0, Math.min(Number.isInteger(initial.cle) ? initial.cle! : 0, track.keys.length - 1)))
   const [eff, setEff] = useState<Effecteur>(initial.eff ?? 'handL')
   const [cam, setCam] = useState<CamPreset>(initial.cam ?? 'trois-quarts')
   const [tout, setTout] = useState(false)
@@ -507,8 +508,8 @@ export default function Atelier() {
     () => ({
       acteur: sp.get('acteur') ?? undefined,
       cle: sp.get('cle') ? Number(sp.get('cle')) : undefined,
-      eff: (sp.get('eff') as Effecteur | null) ?? undefined,
-      cam: (sp.get('cam') as CamPreset | null) ?? undefined,
+      eff: (EFFECTEURS.some((e) => e.id === sp.get('eff')) ? sp.get('eff') : undefined) as Effecteur | undefined,
+      cam: camDepuis(sp.get('cam')),
     }),
     [sp],
   )

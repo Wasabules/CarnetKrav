@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { apparitions, CATEGORIES, ORGANISATIONS, PARCOURS_BASE, TECHNIQUES_BY_ID } from '../data'
 import { Avertissement, Belt, OrgBadge, StatutPicker } from '../components/ui'
 import type { GardeConfig, GardeType } from '../anim/gardes'
-import type { CamPreset } from '../three/Viewer'
+import { camDepuis } from '../three/cameras'
 
 const Viewer = lazy(() => import('../three/Viewer'))
 
@@ -55,8 +55,8 @@ export default function TechniquePage() {
             clipId={t.clip}
             ceinture={premiere?.couleur}
             initial={{
-              t: tParam !== null ? Number(tParam) : undefined,
-              cam: (sp.get('cam') as CamPreset | null) ?? undefined,
+              t: tParam !== null && Number.isFinite(Number(tParam)) ? Number(tParam) : undefined,
+              cam: camDepuis(sp.get('cam')),
               miroir: sp.get('miroir') === '1',
               axes: sp.get('axes') !== '0',
               garde: gardeParam(sp),

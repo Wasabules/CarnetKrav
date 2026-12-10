@@ -14,7 +14,8 @@ import { Objets } from './Objets'
 import { Playback } from './playback'
 import { PointsCles } from './PointsCles'
 
-export type CamPreset = 'trois-quarts' | 'profil' | 'face' | 'dessus' | 'pratiquant' | 'gros-plan'
+import type { CamPreset } from './cameras'
+export type { CamPreset }
 
 export const CAMS: Record<CamPreset, { label: string; pos: [number, number, number]; target: [number, number, number] }> = {
   'trois-quarts': { label: '3/4', pos: [3.1, 1.6, 2.25], target: [0, 0.98, 0.6] },
