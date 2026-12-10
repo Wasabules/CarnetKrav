@@ -303,6 +303,46 @@ export const TECHNIQUES: Technique[] = [
     valide: false,
   },
   {
+    id: 'defense-baton-circulaire',
+    nom: 'Défense contre coup de bâton circulaire',
+    categorie: 'armes',
+    sousCategorie: 'Bâton',
+    clip: 'defense-baton-circulaire',
+    prerequis: ['garde', 'uppercut'],
+    alias: [
+      { org: 'fekm', nom: 'Défense contre coup de bâton circulaire ou en revers, au-dessus de la ceinture' },
+      { org: 'ffk', nom: 'Défense contre bâton, attaque latérale' },
+      { org: 'en', nom: 'Stick defense against a horizontal swing' },
+    ],
+    resume:
+      'Contre un coup de bâton porté à l’horizontale vers la tête : on rentre vers la main qui tient le bâton, on arrête le bras armé avec l’avant-bras, on contrôle le bras et on riposte. La démo montre une interprétation à faire valider par votre instructeur.',
+    execution: [
+      'Dès que le bâton est armé, bond en avant vers la main qui le tient.',
+      'Bras en croix : le bras du côté de l’attaque monte, avant-bras dressé, paume vers l’attaquant ; l’autre bras descend devant les côtes.',
+      'L’avant-bras haut arrête l’avant-bras armé, près du poignet.',
+      'Le bras haut enroule et saisit le bras armé, qui ne peut plus revenir.',
+      'Riposte immédiate (ici un uppercut au menton, au corps à corps), puis on continue jusqu’à neutraliser.',
+    ],
+    pointsCles: [
+      'Partir tôt : près de la main, le bâton n’a presque pas de vitesse ; au bout du bâton, il frappe le plus fort.',
+      'Bloquer le bras, pas le bâton.',
+      'Présenter la face musculaire de l’avant-bras (côté paume) : les muscles amortissent, l’arête de l’os casse.',
+      'Menton rentré pendant tout le contact.',
+    ],
+    erreurs: [
+      'Reculer ou attendre : on se retrouve au bout du bâton.',
+      'Bloquer le bâton lui-même : il s’enroule autour du bras et touche la tête.',
+      'Présenter l’arête de l’avant-bras (cubitus) : c’est l’os qui encaisse.',
+      'Bloquer sans contrôler le bras ensuite : le bâton revient.',
+    ],
+    entrainement: [
+      'Bâton en mousse, attaque lente et annoncée, puis de plus en plus rapide.',
+      'Des deux côtés : attaquant droitier et gaucher, coup circulaire et revers.',
+    ],
+    securite: ['Bâton en mousse ou rembourré à l’entraînement, protections d’avant-bras conseillées.'],
+    valide: false,
+  },
+  {
     id: 'defense-360',
     nom: 'Défense 360°',
     categorie: 'defenses-frappes',

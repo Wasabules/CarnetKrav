@@ -1,11 +1,12 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
-import type { HandPose, Pose, Vec3 } from './types'
+import type { FormeMain, HandPose, Pose, Vec3 } from './types'
 
 /** Proportions du mannequin (mètres), pour un adulte d'environ 1,75 m. */
 export const DIM = {
   hipHalf: 0.09,
   hipDrop: 0.04,
   waist: 0.12,
+  /** Colonne au-dessus de la taille, en deux parties égales (lombaires, thorax). */
   spine: 0.4,
   shoulderHalf: 0.19,
   shoulderDrop: 0.02,
@@ -32,6 +33,8 @@ export function quatYXZ(yaw = 0, pitch = 0, roll = 0): Quaternion {
  * Cinématique inverse à deux segments, résolue analytiquement.
  * Le segment intermédiaire (coude, genou) se place du côté du point `pole`.
  * Si la cible est hors de portée, le membre se tend vers elle.
+ * `perp` : direction (unitaire, perpendiculaire à l'axe racine-cible) vers laquelle plie le membre ;
+ * elle reste définie quand le membre est tendu.
  */
 export function twoBone(root: Vector3, target: Vector3, a: number, b: number, pole: Vector3) {
   const toT = target.clone().sub(root)
@@ -50,7 +53,7 @@ export function twoBone(root: Vector3, target: Vector3, a: number, b: number, po
   }
   perp.normalize()
   const mid = root.clone().addScaledVector(dir, x).addScaledVector(perp, h)
-  return { mid, end }
+  return { mid, end, perp }
 }
 
 export interface Pad {
@@ -62,6 +65,9 @@ export interface Joints {
   hips: Vector3
   qHips: Quaternion
   waist: Vector3
+  /** Milieu de la colonne (lombaires) : orientation à mi-chemin entre bassin et buste. */
+  spineMid: Vector3
+  qSpineMid: Quaternion
   chest: Vector3
   qChest: Quaternion
   neck: Vector3
@@ -70,14 +76,17 @@ export interface Joints {
   shoulderL: Vector3
   elbowL: Vector3
   wristL: Vector3
+  /** Repère anatomique de l'avant-bras : Z le long de l'avant-bras, Y côté pouce (radius). */
+  qForeArmL: Quaternion
+  /** Repère de la main (avant-bras + flexion et inclinaison du poignet). */
   qFistL: Quaternion
-  /** Ouverture de la main gauche (0 = poing, 1 = main ouverte). */
-  ouvertureL: number
+  mainL: FormeMain
   shoulderR: Vector3
   elbowR: Vector3
   wristR: Vector3
+  qForeArmR: Quaternion
   qFistR: Quaternion
-  ouvertureR: number
+  mainR: FormeMain
   hipL: Vector3
   kneeL: Vector3
   ankleL: Vector3
@@ -91,45 +100,43 @@ export interface Joints {
 }
 
 const UP = new Vector3(0, 1, 0)
-const FWD = new Vector3(0, 0, 1)
-const SIDE = new Vector3(1, 0, 0)
+const X = new Vector3(1, 0, 0)
 
 /**
- * Orientation de la main : axe Z = direction de l'avant-bras, axe Y = côté pouce.
- * Avec roll = 0 : pouce en haut quand l'avant-bras est horizontal, pouce vers l'avant
- * quand le bras pend le long du corps. La référence « haut − s·avant » varie
- * continûment avec l'avant-bras : pas de saut quand la main monte depuis le bas.
- * `poignet` plie la main vers le dos (doigts relevés, paume présentée).
+ * Repère anatomique de l'avant-bras. En position neutre (roll = 0), le pouce est du côté
+ * opposé au coude, dans le plan du bras : coude plié devant soi, c'est le pouce en haut
+ * (« tenir une pinte »). La pronation (roll > 0) tourne le pouce vers l'intérieur du corps.
+ * Le repère ne dépend que du bras : le même roll veut dire la même torsion partout.
  */
-function fistQuat(elbow: Vector3, wrist: Vector3, qChest: Quaternion, roll: number, poignet: number, side: 1 | -1) {
+function foreArmQuat(elbow: Vector3, wrist: Vector3, perp: Vector3, qChest: Quaternion, roll: number, side: 1 | -1) {
   const z = wrist.clone().sub(elbow).normalize()
-  const up = UP.clone().applyQuaternion(qChest)
-  const s = up.dot(z)
-  let ref = up.sub(FWD.clone().applyQuaternion(qChest).multiplyScalar(s))
-  if (ref.lengthSq() < 1e-8 || Math.abs(ref.clone().normalize().dot(z)) > 0.98) ref = SIDE.clone().applyQuaternion(qChest)
-  const y = ref.sub(z.clone().multiplyScalar(ref.dot(z))).normalize()
-  // Pronation positive pour les deux mains : le pouce tourne vers l'intérieur du corps.
+  const y = perp.clone().negate()
+  y.sub(z.clone().multiplyScalar(y.dot(z)))
+  if (y.lengthSq() < 1e-8) y.copy(UP).applyQuaternion(qChest).sub(z.clone().multiplyScalar(z.dot(UP)))
+  y.normalize()
   y.applyAxisAngle(z, roll * D2R * side)
   const x = new Vector3().crossVectors(y, z)
-  const q = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z))
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z))
+}
+
+/** Main = avant-bras + extension du poignet (autour de l'axe du pouce) + inclinaison (autour de la normale à la paume). */
+function handQuat(qForeArm: Quaternion, poignet: number, inclinaison: number, side: 1 | -1) {
+  const q = qForeArm.clone()
   if (poignet) q.multiply(new Quaternion().setFromAxisAngle(UP, poignet * D2R * side))
+  if (inclinaison) q.multiply(new Quaternion().setFromAxisAngle(X, -inclinaison * D2R))
   return q
 }
 
-function solveArm(
-  side: 1 | -1,
-  shoulder: Vector3,
-  hand: HandPose,
-  qChest: Quaternion,
-) {
+function solveArm(side: 1 | -1, shoulder: Vector3, hand: HandPose, qChest: Quaternion) {
   const hint = hand.elbow ?? [0.25, -1, 0.2]
   const pole = shoulder
     .clone()
     .add(new Vector3(hint[0] * side, hint[1], hint[2]).normalize().applyQuaternion(qChest))
-  const { mid, end } = twoBone(shoulder, v(hand.pos), DIM.upperArm, DIM.foreArm, pole)
-  const qFist = fistQuat(mid, end, qChest, hand.roll ?? 0, hand.poignet ?? 0, side)
+  const { mid, end, perp } = twoBone(shoulder, v(hand.pos), DIM.upperArm, DIM.foreArm, pole)
+  const qForeArm = foreArmQuat(mid, end, perp, qChest, hand.roll ?? 0, side)
+  const qFist = handQuat(qForeArm, hand.poignet ?? 0, hand.inclinaison ?? 0, side)
   const pad = hand.pad ? { pos: end.clone(), normal: v(hand.pad).normalize() } : undefined
-  return { elbow: mid, wrist: end, qFist, pad, ouverture: hand.ouverte ?? 0 }
+  return { elbow: mid, wrist: end, qForeArm, qFist, pad, main: hand.main ?? 'poing' }
 }
 
 /**
@@ -137,6 +144,8 @@ function solveArm(
  * Les pivots de boxe tournent autour de ce point : le talon part vers l'extérieur, la plante reste au sol.
  */
 export const BALLE_PIED: Vec3 = [0, -0.08, 0.13]
+/** Dessous du talon, dans le repère du pied. */
+export const TALON_PIED: Vec3 = [0, -0.08, -0.05]
 
 /** Position au sol de l'avant du pied. */
 export function pointBalle(foot: { pos: Vec3; yaw?: number; pitch?: number }): Vec3 {
@@ -171,17 +180,26 @@ export function solvePose(p: Pose): Joints {
   const qHips = quatYXZ(p.hips.yaw, p.hips.pitch, p.hips.roll)
   const waist = hips.clone().add(new Vector3(0, DIM.waist, 0).applyQuaternion(qHips))
   const qChest = quatYXZ(p.chest.yaw, p.chest.pitch, p.chest.roll)
-  const chest = waist.clone().add(new Vector3(0, DIM.spine, 0).applyQuaternion(qChest))
+  // la flexion et la torsion du buste se répartissent sur les deux parties de la colonne
+  const qSpineMid = qHips.clone().slerp(qChest, 0.5)
+  const spineMid = waist.clone().add(new Vector3(0, DIM.spine / 2, 0).applyQuaternion(qSpineMid))
+  const chest = spineMid.clone().add(new Vector3(0, DIM.spine / 2, 0).applyQuaternion(qChest))
   const neck = chest.clone().add(new Vector3(0, DIM.neck, 0).applyQuaternion(qChest))
-  const qHead = qChest.clone().multiply(quatYXZ(p.head?.yaw, p.head?.pitch, 0))
+  const qHead = qChest.clone().multiply(quatYXZ(p.head?.yaw, p.head?.pitch, p.head?.roll))
   const head = neck.clone().add(new Vector3(0, DIM.head, 0.01).applyQuaternion(qHead))
 
-  const shoulder = (side: 1 | -1) =>
+  const shoulder = (side: 1 | -1, hand: HandPose) =>
     chest
       .clone()
-      .add(new Vector3(DIM.shoulderHalf * side, -DIM.shoulderDrop, 0).applyQuaternion(qChest))
-  const shoulderL = shoulder(1)
-  const shoulderR = shoulder(-1)
+      .add(
+        new Vector3(
+          DIM.shoulderHalf * side,
+          -DIM.shoulderDrop + (hand.epaule?.hausse ?? 0),
+          hand.epaule?.avance ?? 0,
+        ).applyQuaternion(qChest),
+      )
+  const shoulderL = shoulder(1, p.handL)
+  const shoulderR = shoulder(-1, p.handR)
   const armL = solveArm(1, shoulderL, p.handL, qChest)
   const armR = solveArm(-1, shoulderR, p.handR, qChest)
 
@@ -196,6 +214,8 @@ export function solvePose(p: Pose): Joints {
     hips,
     qHips,
     waist,
+    spineMid,
+    qSpineMid,
     chest,
     qChest,
     neck,
@@ -204,13 +224,15 @@ export function solvePose(p: Pose): Joints {
     shoulderL,
     elbowL: armL.elbow,
     wristL: armL.wrist,
+    qForeArmL: armL.qForeArm,
     qFistL: armL.qFist,
-    ouvertureL: armL.ouverture,
+    mainL: armL.main,
     shoulderR,
     elbowR: armR.elbow,
     wristR: armR.wrist,
+    qForeArmR: armR.qForeArm,
     qFistR: armR.qFist,
-    ouvertureR: armR.ouverture,
+    mainR: armR.main,
     hipL,
     kneeL: legL.knee,
     ankleL: legL.ankle,

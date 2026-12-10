@@ -21,6 +21,10 @@ quitte l'appareil : la progression est enregistrée dans le navigateur (export e
   poitrine au visage). Les frappes montrent le pivot des pieds, la rotation des hanches et des épaules (axes affichés) et
   l'orientation du poing ; le crochet se règle poing vertical (« pinte ») ou horizontal (« montre »). Lecture image par image,
   ralenti, six caméras dont un gros plan sur les poings, version gaucher, trajectoires du poing et du talon.
+- **Défense contre coup de bâton circulaire** (démo pilote, à faire valider) : attaquant armé d'un bâton, bond en avant, blocage
+  avec la face musculaire de l'avant-bras, prise du bras et riposte.
+- **Points clés vérifiés** sous chaque démo (menton rentré, main en garde, pivot, coude, face de blocage, bâton loin de la tête…),
+  **impacts** visibles (éclair, flèche dans le sens du coup, recul de la patte d'ours) et **ralenti à l'impact**.
 - **Glossaire** (français, hébreu translittéré, termes à écarter) et **progression** (statut par exigence et par technique).
 
 ## Développement
@@ -44,6 +48,11 @@ Les pages acceptent des paramètres utiles pour vérifier une pose : `#/techniqu
 (aussi `depart=passive|semi-passive|active`, `h=0…1` pour la hauteur des poings, `poing=vertical|horizontal` pour le crochet,
 `axes=0` pour masquer les axes de rotation).
 
+**Atelier** (page cachée `#/atelier`) : pour régler une technique clé par clé. On choisit l'acteur, la clé et l'effecteur (main,
+pied, bassin), on le déplace à la souris, on règle les angles (rotation de l'avant-bras, poignet, coude, buste, tête) ; le contrôle
+complet du clip et les points clés se mettent à jour en direct, et « Copier » donne la pose ou toutes les clés en TypeScript.
+Paramètres : `#/atelier?clip=crochet&acteur=pratiquant&cle=3&eff=handL&cam=profil`.
+
 ## Déploiement sur GitHub Pages
 
 1. Créer un dépôt GitHub et y pousser la branche `main`.
@@ -58,8 +67,9 @@ Les dossiers `sources/` (PDF officiels), `research_notes/` et `reports/` sont ex
 | Dossier | Rôle |
 | --- | --- |
 | `src/data/` | Fédérations, référentiels versionnés (`referentiels/`), catalogue de techniques, glossaire, index de recherche |
-| `src/anim/` | Moteur d'animation : poses clés, cinématique inverse (bras, jambes), interpolation, miroir gaucher, enchaînements |
-| `src/three/` | Rendu 3D (React Three Fiber) : mannequin, lecteur, caméras |
+| `src/anim/` | Moteur d'animation (voir ci-dessous) |
+| `src/anim/techniques/` | Une technique animée par fichier, et le registre `index.ts` |
+| `src/three/` | Rendu 3D (React Three Fiber) : mannequin, objets, impacts, points clés, lecteur, caméras |
 | `src/progress/` | Progression dans le `localStorage`, export et import |
 | `src/pages/`, `src/components/` | Interface |
 
@@ -69,15 +79,35 @@ Chaque référentiel est daté (`version`) et cite ses sources. Quand une fédé
 dans `src/data/referentiels/` plutôt que modifier l'ancien, puis l'ajouter à `REFERENTIELS` dans `src/data/index.ts`. Les exigences
 sont **reformulées**, jamais copiées : le texte officiel reste accessible par le lien vers le PDF.
 
+### Le moteur d'animation (`src/anim/`)
+
+| Fichier | Rôle |
+| --- | --- |
+| `types.ts` | Format des clips : acteurs, poses clés, étapes, contacts, objets, règles |
+| `skeleton.ts` | Squelette et cinématique inverse ; rotation de l'avant-bras mesurée comme en anatomie (+ pronation, − supination) |
+| `sample.ts` | Interpolation des clés, miroir gaucher, enchaînements |
+| `corps.ts` | Modèle du corps : volumes (dessin et collisions), masses et équilibre, repères (menton, foie, poignet…), surfaces (phalanges, face musculaire de l'avant-bras, cubitus…), limites articulaires |
+| `scene.ts` | Scène à plusieurs acteurs : cibles relatives à un autre acteur (`sur`), recul après impact, analyse des contacts, trajectoires |
+| `objets.ts` | Bâton, couteau, pistolet d'entraînement tenus en main ; `orienterObjet` calcule la rotation de l'avant-bras pour pointer l'objet |
+| `collisions.ts` | Volumes qui se traversent (dans un acteur, entre acteurs, avec un objet), contacts prévus excusés |
+| `regles.ts` | Points clés pédagogiques vérifiables (menton rentré, pivot, face de blocage, objet loin de la tête…) |
+| `controles.ts` | Contrôle complet d'un clip : limites, sol, collisions, contacts, équilibre, points clés |
+| `edition.ts` | Modifications de clés et export TypeScript (atelier) |
+
 ### Ajouter une animation
 
 Une animation (`Clip`) est une suite de poses clés par acteur. Une pose donne la position des mains et des pieds (la cinématique
-inverse calcule coudes et genoux), l'orientation du bassin, du buste et de la tête.
+inverse calcule coudes et genoux), l'orientation du bassin, du buste et de la tête, la forme de la main et la rotation de
+l'avant-bras. Une main peut viser un repère d'un autre acteur (`sur: { acteur, repere }`) : elle le suit quand il bouge.
 
 Repère de l'acteur : +Y vers le haut, +Z vers l'avant, +X vers **sa gauche** ; angles en degrés. Les poses sont écrites pour un
-droitier en garde gauche ; la version gaucher est calculée par symétrie. Voir `src/anim/clips.ts` (garde, jab, cross, crochet, uppercut) et
-les tests de `tests/anim.test.ts`, qui vérifient la longueur des segments, l'allonge, la position des coudes, le pivot sur l'avant
-du pied, l'ordre de la chaîne de rotation et l'orientation du poing.
+droitier en garde gauche ; la version gaucher est calculée par symétrie.
+
+1. Créer `src/anim/techniques/<technique>.ts` (voir `crochet.ts` pour une frappe, `defense-baton-circulaire.ts` pour deux acteurs et
+   un objet) et l'ajouter au registre `index.ts`.
+2. Déclarer les **contacts** (qui touche quoi, à quel instant) et les **règles** (points clés) : ils sont vérifiés et affichés.
+3. Régler les poses dans l'atelier, puis coller l'export dans le fichier.
+4. `npm test` : `tests/moteur.test.ts` passe chaque démo au contrôle complet, pour toutes les gardes et en gaucher.
 
 ## Licence et sources
 

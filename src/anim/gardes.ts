@@ -121,6 +121,8 @@ function trois(h: number, bas: Vec3, milieu: Vec3, haut: Vec3): Vec3 {
   return [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)]
 }
 
+const trois1 = (h: number, bas: number, milieu: number, haut: number) => trois(h, [bas, 0, 0], [milieu, 0, 0], [haut, 0, 0])[0]
+
 // ---------------------------------------------------------------------------
 // Les trois gardes
 // ---------------------------------------------------------------------------
@@ -131,8 +133,8 @@ export function gardePassive(): Pose {
     hips: { pos: [0, 1.0, 0], yaw: 0 },
     chest: { yaw: 0, pitch: 2 },
     head: { yaw: 0, pitch: 3 },
-    handL: { pos: [0.225, 0.97, 0.06], roll: 0, elbow: [0.15, 0, -1], ouverte: 1 },
-    handR: { pos: [-0.225, 0.97, 0.06], roll: 0, elbow: [0.15, 0, -1], ouverte: 1 },
+    handL: { pos: [0.225, 0.97, 0.06], roll: -10, elbow: [0.15, 0, -1], main: 'ouverte' },
+    handR: { pos: [-0.225, 0.97, 0.06], roll: -10, elbow: [0.15, 0, -1], main: 'ouverte' },
     footL: { pos: [0.13, 0.08, 0.01], yaw: 8 },
     footR: { pos: [-0.13, 0.08, 0.01], yaw: -8 },
   }
@@ -144,8 +146,8 @@ export function gardeSemiPassive(): Pose {
     hips: { pos: [-0.01, 0.9, 0], yaw: -20 },
     chest: { yaw: -14, pitch: 5 },
     head: { yaw: 10, pitch: 4 },
-    handL: { pos: [0.14, 1.27, 0.42], roll: 90, elbow: [0.2, -1, 0.3], ouverte: 1, poignet: 60 },
-    handR: { pos: [-0.09, 1.27, 0.36], roll: 90, elbow: [0.2, -1, 0.3], ouverte: 1, poignet: 60 },
+    handL: { pos: [0.14, 1.27, 0.42], roll: 79, elbow: [0.2, -1, 0.3], main: 'ouverte', poignet: 60 },
+    handR: { pos: [-0.09, 1.27, 0.36], roll: 87, elbow: [0.2, -1, 0.3], main: 'ouverte', poignet: 60 },
     footL: { pos: [0.12, 0.08, 0.17], yaw: -10 },
     footR: heel(-0.14, -0.15, 6, -30),
   }
@@ -161,8 +163,9 @@ export function gardeActive(hauteur: number): Pose {
     hips: { pos: [-0.01, 0.88, 0], yaw: -30 },
     chest: { yaw: -22, pitch: 8 },
     head: { yaw: 16, pitch: lerp(10, 8, h) },
-    handL: { pos: trois(h, [0.13, 1.25, 0.38], [0.12, 1.37, 0.4], [0.1, 1.48, 0.36]), roll: 15, elbow: [0.15, -1, 0.35] },
-    handR: { pos: trois(h, [-0.08, 1.25, 0.28], [-0.09, 1.37, 0.27], [-0.1, 1.5, 0.22]), roll: 15, elbow: [0.15, -1, 0.3] },
+    // rotation des avant-bras mesurée comme en anatomie : poing avant presque neutre, poing arrière un peu tourné
+    handL: { pos: trois(h, [0.13, 1.25, 0.38], [0.12, 1.37, 0.4], [0.1, 1.48, 0.36]), roll: trois1(h, 3, 0, -5), elbow: [0.15, -1, 0.35] },
+    handR: { pos: trois(h, [-0.08, 1.25, 0.28], [-0.09, 1.37, 0.27], [-0.1, 1.5, 0.22]), roll: trois1(h, 20, 28, 37), elbow: [0.15, -1, 0.3] },
     footL: { pos: [0.12, 0.08, 0.24], yaw: -15 },
     footR: heel(-0.15, -0.22, 10, -40),
   }

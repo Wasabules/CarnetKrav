@@ -12,6 +12,8 @@ export class Playback {
   speed = 1
   loop = true
   duree: number
+  /** Facteur de vitesse selon l'instant (ralenti autour des impacts) ; 1 par défaut. */
+  ralenti?: (t: number) => number
   private listeners = new Set<() => void>()
   private snap: PlaybackSnap
   private lastEmit = 0
@@ -37,7 +39,7 @@ export class Playback {
 
   tick(dt: number) {
     if (!this.playing) return
-    this.t += Math.min(dt, 0.1) * this.speed
+    this.t += Math.min(dt, 0.1) * this.speed * (this.ralenti ? this.ralenti(this.t) : 1)
     if (this.t >= this.duree) {
       if (this.loop) this.t %= this.duree
       else {

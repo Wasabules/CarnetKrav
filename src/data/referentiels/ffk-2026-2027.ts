@@ -89,7 +89,11 @@ const dan1 = dan(
       { id: 'ffk2627-dan-1-uv4-b', texte: 'Quatre dégagements au sol, sur le dos (agresseur à cheval, dans la garde ou sur le côté)' },
     ]),
     uv('dan-1', 5, 'Épreuve technique avec arme', 'Défenses de base, des deux côtés : 2 attaques au bâton, 2 attaques au couteau, 2 menaces au couteau.', [
-      { id: 'ffk2627-dan-1-uv5-a', texte: 'Défenses contre bâton (de haut en bas, latéral) et couteau (attaques et menaces), main droite et main gauche' },
+      {
+        id: 'ffk2627-dan-1-uv5-a',
+        texte: 'Défenses contre bâton (de haut en bas, latéral) et couteau (attaques et menaces), main droite et main gauche',
+        techniques: ['defense-baton-circulaire'],
+      },
     ]),
     uv('dan-1', 6, 'Épreuve de combat sans arme', 'Assaut de 2 minutes, jugé sur l’attitude et non sur le résultat. Protections et protège-dents obligatoires.', [
       { id: 'ffk2627-dan-1-uv6-a', texte: 'Assaut de 2 minutes', type: 'combat' },

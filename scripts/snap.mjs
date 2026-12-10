@@ -49,6 +49,17 @@ const SHOTS = [
   { name: 'uppercut-impact-profil', path: '#/techniques/uppercut?t=0.78&cam=profil', wait: 2500 },
   { name: 'uppercut-impact-34', path: '#/techniques/uppercut?t=0.78', wait: 2500 },
   { name: 'jab-gaucher', path: '#/techniques/direct-avant?t=0.42&miroir=1', wait: 2500 },
+  { name: 'jab-eclair-34', path: '#/techniques/direct-avant?t=0.45', wait: 2500 },
+  { name: 'crochet-eclair-dessus', path: '#/techniques/crochet?t=0.47&cam=dessus', wait: 2500 },
+  { name: 'enchainement-points', path: '#/techniques/enchainement-directs?t=1.25', wait: 2500 },
+  { name: 'atelier-crochet', path: '#/atelier?clip=crochet&cle=3&eff=handL', wait: 3000, full: true, page: true },
+  { name: 'baton-arme-34', path: '#/techniques/defense-baton-circulaire?t=0.32', wait: 2500 },
+  { name: 'baton-blocage-34', path: '#/techniques/defense-baton-circulaire?t=0.56', wait: 2500 },
+  { name: 'baton-blocage-face', path: '#/techniques/defense-baton-circulaire?t=0.56&cam=face', wait: 2500 },
+  { name: 'baton-blocage-dessus', path: '#/techniques/defense-baton-circulaire?t=0.56&cam=dessus', wait: 2500 },
+  { name: 'baton-blocage-proche', path: '#/techniques/defense-baton-circulaire?t=0.57&cam=gros-plan', wait: 2500 },
+  { name: 'baton-prise-34', path: '#/techniques/defense-baton-circulaire?t=0.9', wait: 2500 },
+  { name: 'baton-riposte-profil', path: '#/techniques/defense-baton-circulaire?t=1.2&cam=profil', wait: 2500 },
   { name: 'technique-mobile', path: '#/techniques/direct-arriere?t=0.48', mobile: true, full: true, wait: 2500 },
 ]
 
@@ -69,7 +80,7 @@ for (const s of SHOTS.filter((x) => !ONLY || x.name.includes(ONLY))) {
   page.on('console', (m) => m.type() === 'error' && errors.push(`${s.name}: ${m.text()}`))
   await page.goto(BASE + s.path, { waitUntil: 'networkidle' })
   await page.waitForTimeout(s.wait ?? 600)
-  const target = s.wait && !s.mobile ? page.locator('.viewer') : page
+  const target = s.wait && !s.mobile && !s.page ? page.locator('.viewer') : page
   await target.screenshot({ path: `snaps/${s.name}.png`, fullPage: s.full && target === page })
   console.log('✓', s.name)
   await ctx.close()

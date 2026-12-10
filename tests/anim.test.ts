@@ -3,6 +3,7 @@ import { Vector3 } from 'three'
 import { CLIP_IDS, CLIPS, GARDE, getClip } from '../src/anim/clips'
 import { GARDE_DEFAUT, gardeActive, gardePassive, gardeSemiPassive, poseDepart, TYPES_GARDE } from '../src/anim/gardes'
 import { mirrorClip, mirrorPose, samplePose, sequence } from '../src/anim/sample'
+import { scene } from '../src/anim/scene'
 import { DIM, pointBalle, solvePose, twoBone, v } from '../src/anim/skeleton'
 
 const close = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) < eps
@@ -131,9 +132,9 @@ describe('gardes paramétrées', () => {
   it('passive : mains basses et ouvertes ; semi-passive : mains ouvertes devant la poitrine', () => {
     const p = solvePose(gardePassive())
     expect(p.wristL.y).toBeLessThan(1.0)
-    expect(p.ouvertureL).toBe(1)
+    expect(p.mainL).toBe('ouverte')
     const s = solvePose(gardeSemiPassive())
-    expect(s.ouvertureL).toBe(1)
+    expect(s.mainL).toBe('ouverte')
     expect(s.wristL.y).toBeLessThan(s.shoulderL.y)
     expect(s.wristL.y).toBeGreaterThan(1.15)
     expect(s.wristL.z).toBeGreaterThan(0.35)
@@ -144,15 +145,17 @@ describe('gardes paramétrées', () => {
       for (const hauteur of HAUTEURS)
         for (const id of CLIP_IDS) {
           const clip = getClip(id, { depart, hauteur })!
-          const prat = clip.acteurs.find((a) => a.role === 'pratiquant')!
-          for (const k of prat.keys) {
-            const j = solvePose(k.pose)
-            const ctx = `${id} ${depart} h=${hauteur} t=${k.t}`
-            expect(j.wristL.distanceTo(v(k.pose.handL.pos)), ctx).toBeLessThan(1e-3)
-            expect(j.wristR.distanceTo(v(k.pose.handR.pos)), ctx).toBeLessThan(1e-3)
-            expect(j.ankleL.distanceTo(v(k.pose.footL.pos)), ctx).toBeLessThan(1e-3)
-            expect(j.ankleR.distanceTo(v(k.pose.footR.pos)), ctx).toBeLessThan(1e-3)
-          }
+          for (const acteur of clip.acteurs)
+            for (const k of acteur.keys) {
+              // cibles accrochées à un autre acteur : résolues dans la scène avant de vérifier la portée
+              const p = scene(clip, k.t, { recul: false }).get(acteur.id)!.pose
+              const j = solvePose(p)
+              const ctx = `${id} ${acteur.id} ${depart} h=${hauteur} t=${k.t}`
+              expect(j.wristL.distanceTo(v(p.handL.pos)), ctx).toBeLessThan(1e-3)
+              expect(j.wristR.distanceTo(v(p.handR.pos)), ctx).toBeLessThan(1e-3)
+              expect(j.ankleL.distanceTo(v(p.footL.pos)), ctx).toBeLessThan(1e-3)
+              expect(j.ankleR.distanceTo(v(p.footR.pos)), ctx).toBeLessThan(1e-3)
+            }
         }
   })
 
@@ -169,9 +172,9 @@ describe('gardes paramétrées', () => {
   it('depuis une garde mains ouvertes, la main est fermée à l’impact', () => {
     for (const depart of ['passive', 'semi-passive'] as const) {
       const clip = getClip('direct-avant', { depart, hauteur: 0.5 })!
-      expect(solvePose(samplePose(clip.acteurs[0].keys, 0)).ouvertureL).toBe(1)
+      expect(solvePose(samplePose(clip.acteurs[0].keys, 0)).mainL).toBe('ouverte')
       const j = solvePose(samplePose(clip.acteurs[0].keys, 0.42))
-      expect(j.ouvertureL).toBe(0)
+      expect(j.mainL).toBe('poing')
       expect(j.shoulderL.distanceTo(j.wristL)).toBeGreaterThan(0.53)
     }
   })
@@ -289,18 +292,18 @@ describe('orientation du poing (rotation du poignet)', () => {
     expect(paume.dot(versSoi)).toBeGreaterThan(0.5)
   })
 
-  it('crochet « pinte » par défaut : pouce en haut, paume vers soi, sans torsion pendant le trajet', () => {
+  it('crochet « pinte » par défaut : pouce en haut, paume vers soi, pendant l’arc et à l’impact', () => {
     const { paume, pouce, j } = main('crochet', 0.45, 'L')
     expect(pouce.y).toBeGreaterThan(0.9)
     expect(Math.abs(paume.y)).toBeLessThan(0.3)
     const versSoi = j.chest.clone().sub(j.wristL).normalize()
     expect(paume.dot(versSoi)).toBeGreaterThan(0.3)
-    // le poing garde son orientation de garde : pas de vissage du poignet pendant le trajet
-    for (let t = 0.25; t <= 0.45; t += 0.01) {
-      const roll = samplePose(pratiquant('crochet'), t).handL.roll!
-      expect(roll).toBeGreaterThanOrEqual(0)
-      expect(roll).toBeLessThanOrEqual(15)
-    }
+    // le poing reste vertical pendant l'arc, sans vissage de dernier moment
+    for (let t = 0.39; t <= 0.45; t += 0.01) expect(main('crochet', t, 'L').pouce.y).toBeGreaterThan(0.85)
+    // en anatomie : coude levé, le poing vertical demande une supination de l'avant-bras (dans sa plage)
+    const roll = samplePose(pratiquant('crochet'), 0.45).handL.roll!
+    expect(roll).toBeLessThan(-60)
+    expect(roll).toBeGreaterThanOrEqual(-95)
   })
 
   it('crochet « montre » : paume vers le sol, même bras et même pivot', () => {

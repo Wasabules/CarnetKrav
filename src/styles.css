@@ -905,6 +905,47 @@ select,
 .viewer-caption strong {
   color: var(--accent);
 }
+.points-cles {
+  padding: 0.45rem 0.8rem 0.5rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.82rem;
+}
+.points-cles-titre {
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.points-cles ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.points-cles li {
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.points-cles li.ok span {
+  color: var(--ok);
+}
+.points-cles li.ko {
+  border-color: var(--bad);
+}
+.points-cles li.ko span,
+.points-cles li.ko em {
+  color: var(--bad);
+}
+.points-cles li.actif {
+  color: var(--text);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
 .viewer-controls {
   padding: 0.3rem 0.7rem 0.6rem;
   border-top: 1px solid var(--line);
@@ -1044,4 +1085,103 @@ select,
   flex-basis: 100%;
   font-size: 0.78rem;
   color: var(--muted);
+}
+
+/* ---------- atelier (réglage des animations) ---------- */
+.atelier {
+  display: grid;
+  gap: 1rem;
+  margin-top: 0.8rem;
+}
+@media (min-width: 1000px) {
+  .atelier {
+    grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
+    align-items: start;
+  }
+  .atelier .viewer {
+    position: sticky;
+    top: 0.5rem;
+  }
+}
+.atelier-panneau section {
+  margin-bottom: 1rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.atelier-panneau h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+}
+.atelier-panneau .seg {
+  margin-bottom: 0.5rem;
+}
+.atelier-cles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.5rem 0;
+}
+.atelier-cles .btn {
+  min-height: 30px;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.82rem;
+}
+.atelier-cles .btn.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.curseur {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) minmax(0, 1.3fr) 3.8rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+}
+.curseur input {
+  accent-color: var(--accent);
+}
+.curseur output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.atelier-pos {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.82rem;
+}
+.atelier-pos input {
+  width: 5.2em;
+  margin-left: 0.25rem;
+}
+.atelier-problemes {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.82rem;
+  color: var(--bad);
+}
+.atelier-problemes strong {
+  color: var(--text);
+}
+.atelier-export {
+  width: 100%;
+  margin-top: 0.5rem;
+  font: 0.78rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text);
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.5rem;
+}
+button.lien {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--info);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
 }

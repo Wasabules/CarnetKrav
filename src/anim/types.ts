@@ -10,27 +10,48 @@
  *
  * Les mains et les pieds sont des cibles : bras et jambes sont résolus par
  * cinématique inverse à deux segments (épaule-coude-poignet, hanche-genou-cheville).
+ * Une cible peut être accrochée à un repère d'un autre acteur (`sur`) : elle suit alors
+ * ce repère quand l'autre bouge (saisie, blocage, frappe sur une cible précise).
  */
 export type Vec3 = [number, number, number]
 
 export type Ease = 'linear' | 'inOut' | 'out' | 'in'
 
+/** Forme de la main. */
+export type FormeMain = 'poing' | 'ouverte' | 'saisie'
+
+/** Cible exprimée par rapport à un repère du corps d'un autre acteur (voir corps.ts). */
+export interface Attache {
+  acteur: string
+  /** Nom du repère, par ex. « poignetR », « machoireL », « avantBrasR ». */
+  repere: string
+}
+
 export interface HandPose {
-  /** Position du poignet (repère acteur). */
-  pos: Vec3
   /**
-   * Rotation de l'avant-bras, indépendante du côté : 0 = poing vertical (pouce en haut),
-   * 90 = pronation (paume vers le sol), -90 = supination (paume vers le haut / vers soi).
+   * Position du poignet (repère acteur). Avec `sur`, c'est un décalage (repère acteur)
+   * par rapport au repère visé.
+   */
+  pos: Vec3
+  sur?: Attache
+  /**
+   * Rotation de l'avant-bras, mesurée comme en anatomie (par rapport au bras, pas au buste) :
+   * 0 = position neutre, pouce du côté opposé au coude (« tenir une pinte » quand le coude est plié),
+   * + = pronation (paume vers le sol, jusqu'à ~90°), − = supination (paume vers le haut).
    */
   roll?: number
   /** Direction indicative du coude dans le repère du buste : [extérieur, haut, avant]. */
   elbow?: Vec3
   /** Normale d'une patte d'ours tenue par cette main (repère acteur). */
   pad?: Vec3
-  /** 0 = poing fermé (par défaut), 1 = main ouverte. */
-  ouverte?: number
+  /** Forme de la main (poing fermé par défaut). */
+  main?: FormeMain
   /** Extension du poignet en degrés : positif = doigts vers le dos de la main (paume qui se présente). */
   poignet?: number
+  /** Inclinaison du poignet : positif = côté pouce (radiale), négatif = côté auriculaire (cubitale). */
+  inclinaison?: number
+  /** Clavicule : épaule montée (`hausse`, m) et avancée (`avance`, m), par ex. pour protéger le cou. */
+  epaule?: { hausse?: number; avance?: number }
 }
 
 export interface FootPose {
@@ -47,7 +68,7 @@ export interface Pose {
   /** Orientation du buste, exprimée dans le repère de l'acteur (pas relative au bassin). */
   chest: { yaw?: number; pitch?: number; roll?: number }
   /** Orientation de la tête, relative au buste. */
-  head?: { yaw?: number; pitch?: number }
+  head?: { yaw?: number; pitch?: number; roll?: number }
   handL: HandPose
   handR: HandPose
   footL: FootPose
@@ -82,9 +103,39 @@ export type Membre = 'handL' | 'handR' | 'footL' | 'footR'
 
 export interface Trace {
   acteur: string
-  membre: Membre
+  membre: Membre | 'objet'
+  /** Pour `membre: 'objet'` : l'objet dont on suit l'extrémité. */
+  objet?: string
   /** Couleur de la trajectoire (par défaut : celle des poings). */
   couleur?: string
+}
+
+/** Objet tenu (arme, patte…). Il suit la main de son porteur, qui peut changer (désarmement). */
+export interface Objet {
+  id: string
+  type: 'baton' | 'couteau' | 'pistolet'
+  /** Porteurs successifs : à partir de `t`, l'objet est dans telle main de tel acteur. */
+  porteurs: { t: number; acteur: string; main: 'L' | 'R' }[]
+}
+
+/**
+ * Contact prévu par la technique : frappe, blocage ou saisie. Le moteur vérifie qu'il a
+ * bien lieu (bonne surface, bon endroit), l'affiche et peut faire réagir la cible.
+ */
+export interface Contact {
+  id: string
+  t: number
+  type: 'frappe' | 'blocage' | 'saisie'
+  /** Ce qui touche : surface nommée du corps (voir corps.ts), par ex. « phalangesL ». */
+  de: { acteur: string; surface: string }
+  /** Ce qui est touché : repère du corps (« machoireR ») ou patte d'ours (« patteR »). */
+  sur: { acteur: string; repere: string }
+  /** Fin du contact (saisie, blocage maintenu) ; par défaut, contact bref à l'instant `t`. */
+  jusqua?: number
+  /** Distance maximale tolérée entre les deux (m). */
+  tolerance?: number
+  /** Recul de la cible (patte, tête) après l'impact, en mètres. */
+  recul?: { acteur: string; membre: 'handL' | 'handR'; amplitude: number }
 }
 
 export interface Clip {
@@ -100,6 +151,10 @@ export interface Clip {
   reglages?: ('depart' | 'hauteur')[]
   /** Façons de faire qui varient selon les écoles (ex. orientation du poing au crochet). */
   variantes?: Variante[]
+  objets?: Objet[]
+  contacts?: Contact[]
+  /** Points clés vérifiés par le moteur et affichés pendant la lecture (voir regles.ts). */
+  regles?: import('./regles').Regle[]
 }
 
 /** Choix d'exécution proposé dans le lecteur ; la première option est celle par défaut. */

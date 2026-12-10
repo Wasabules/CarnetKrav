@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
 import Accueil from './pages/Accueil'
 import APropos from './pages/APropos'
@@ -10,6 +10,9 @@ import Recherche from './pages/Recherche'
 import ReferentielPage from './pages/Referentiel'
 import TechniquePage from './pages/Technique'
 import Techniques from './pages/Techniques'
+
+// atelier de réglage des animations : page cachée, chargée à la demande (3D)
+const Atelier = lazy(() => import('./pages/Atelier'))
 
 const NAV = [
   { to: '/', label: 'Accueil', icon: '⌂', end: true },
@@ -73,6 +76,14 @@ export default function App() {
           <Route path="/glossaire" element={<Glossaire />} />
           <Route path="/progression" element={<ProgressionPage />} />
           <Route path="/a-propos" element={<APropos />} />
+          <Route
+            path="/atelier"
+            element={
+              <Suspense fallback={<div className="viewer-loading">Chargement de l’atelier…</div>}>
+                <Atelier />
+              </Suspense>
+            }
+          />
           <Route
             path="*"
             element={

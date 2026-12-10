@@ -1,9 +1,10 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
-import { CapsuleGeometry, CylinderGeometry, Object3D, Quaternion, SphereGeometry, TorusGeometry, Vector3 } from 'three'
-import { samplePose } from '../anim/sample'
-import { DIM, quatYXZ, solvePose, type Joints } from '../anim/skeleton'
+import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Object3D, Quaternion, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { PATTE, RAYON } from '../anim/corps'
+import type { Scene } from '../anim/scene'
+import { DIM, quatYXZ, type Joints } from '../anim/skeleton'
 import type { ActorTrack } from '../anim/types'
 import type { Playback } from './playback'
 
@@ -41,10 +42,10 @@ function at(o: Object3D | null, p: Vector3, q?: Quaternion, offset?: Vector3) {
 
 const FIST_OFFSET = new Vector3(0, 0, 0.055)
 const PALM_OFFSET = new Vector3(0, 0, 0.085)
+const GRIP_OFFSET = new Vector3(0, 0, 0.06)
 const FOOT_OFFSET = new Vector3(0, -0.05, 0.06)
 const CHEST_OFFSET = new Vector3(0, -0.14, 0)
 const VISOR_OFFSET = new Vector3(0, 0.01, 0.085)
-const PAD_DEPTH = 0.04
 const Q_BELT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2)
 const BELT_OFFSET = new Vector3(0, 0.06, 0)
 const KNOT_OFFSET = new Vector3(0, 0.06, 0.112)
@@ -52,6 +53,8 @@ const KNOT_OFFSET = new Vector3(0, 0.06, 0.112)
 /** Couleurs des axes de rotation (bassin, épaules). */
 export const COULEUR_AXE_BASSIN = '#f2b33d'
 export const COULEUR_AXE_EPAULES = '#5eead4'
+/** Arête osseuse de l'avant-bras (cubitus). */
+export const COULEUR_OS = '#efe6d2'
 const AXE_BASSIN = 0.56
 const AXE_EPAULES = 0.7
 const AVANT = 0.24
@@ -88,6 +91,7 @@ function apply(r: Refs, j: Joints) {
     axe(r.avantEpaules, c.clone().addScaledVector(avant, AVANT / 2), avant, AVANT)
   }
   between(r.abdomen, j.hips, j.waist)
+  between(r.lombaires, j.waist, j.spineMid)
   at(r.chest, j.chest, j.qChest, CHEST_OFFSET)
   between(r.shoulders, j.shoulderL, j.shoulderR)
   between(r.neck, j.chest, j.neck)
@@ -99,20 +103,24 @@ function apply(r: Refs, j: Joints) {
     const el = s === 'L' ? j.elbowL : j.elbowR
     const wr = s === 'L' ? j.wristL : j.wristR
     const qf = s === 'L' ? j.qFistL : j.qFistR
-    const ouverte = (s === 'L' ? j.ouvertureL : j.ouvertureR) > 0.5
+    const qa = s === 'L' ? j.qForeArmL : j.qForeArmR
+    const main = s === 'L' ? j.mainL : j.mainR
     const hip = s === 'L' ? j.hipL : j.hipR
     const kn = s === 'L' ? j.kneeL : j.kneeR
     const an = s === 'L' ? j.ankleL : j.ankleR
     const qft = s === 'L' ? j.qFootL : j.qFootR
     const pad = s === 'L' ? j.padL : j.padR
     between(r[`upperArm${s}`], sh, el)
-    between(r[`foreArm${s}`], el, wr)
+    // l'avant-bras suit sa rotation propre (pronation / supination) : son arête osseuse se voit
+    at(r[`foreArm${s}`], tmp2.copy(el).add(wr).multiplyScalar(0.5), qa)
     at(r[`elbow${s}`], el)
     at(r[`shoulder${s}`], sh)
     at(r[`fist${s}`], wr, qf, FIST_OFFSET)
     at(r[`palm${s}`], wr, qf, PALM_OFFSET)
-    if (r[`fist${s}`]) r[`fist${s}`]!.visible = !ouverte
-    if (r[`palm${s}`]) r[`palm${s}`]!.visible = ouverte
+    at(r[`grip${s}`], wr, qf, GRIP_OFFSET)
+    if (r[`fist${s}`]) r[`fist${s}`]!.visible = main === 'poing'
+    if (r[`palm${s}`]) r[`palm${s}`]!.visible = main === 'ouverte'
+    if (r[`grip${s}`]) r[`grip${s}`]!.visible = main === 'saisie'
     between(r[`thigh${s}`], hip, kn)
     between(r[`shin${s}`], kn, an)
     at(r[`knee${s}`], kn)
@@ -121,7 +129,7 @@ function apply(r: Refs, j: Joints) {
     if (padObj) {
       padObj.visible = !!pad
       if (pad) {
-        padObj.position.copy(pad.pos).addScaledVector(pad.normal, PAD_DEPTH)
+        padObj.position.copy(pad.pos).addScaledVector(pad.normal, PATTE.ecart)
         padObj.quaternion.setFromUnitVectors(Y, pad.normal)
       }
     }
@@ -131,6 +139,8 @@ function apply(r: Refs, j: Joints) {
 interface Props {
   track: ActorTrack
   playback: Playback
+  /** Scène résolue (tous les acteurs, cibles relatives et reculs compris) à l'instant donné. */
+  scene: (t: number) => Scene
   palette: Palette
   ceinture?: string
   /** Affiche les axes des hanches et des épaules (pour voir la rotation). */
@@ -139,7 +149,7 @@ interface Props {
   fantome?: boolean
 }
 
-export function Mannequin({ track, playback, palette, ceinture, axes, fantome }: Props) {
+export function Mannequin({ track, playback, scene, palette, ceinture, axes, fantome }: Props) {
   const r = useRef<Refs>({})
   const set = (k: string) => (o: Object3D | null) => {
     r.current[k] = o
@@ -147,15 +157,20 @@ export function Mannequin({ track, playback, palette, ceinture, axes, fantome }:
 
   const geo = useMemo(
     () => ({
-      upperArm: new CapsuleGeometry(0.046, DIM.upperArm - 0.04, 6, 12),
-      foreArm: new CapsuleGeometry(0.039, DIM.foreArm - 0.04, 6, 12),
-      thigh: new CapsuleGeometry(0.068, DIM.thigh - 0.06, 6, 14),
-      shin: new CapsuleGeometry(0.052, DIM.shin - 0.06, 6, 12),
-      abdomen: new CapsuleGeometry(0.105, DIM.waist, 6, 16),
-      shoulders: new CapsuleGeometry(0.058, DIM.shoulderHalf * 2 - 0.02, 6, 12),
-      neck: new CapsuleGeometry(0.045, DIM.neck + 0.04, 4, 10),
+      // mêmes rayons que les volumes de collision (corps.ts)
+      upperArm: new CapsuleGeometry(RAYON.bras, DIM.upperArm - 0.04, 6, 12),
+      // avant-bras couché sur l'axe Z de son repère (coude → poignet)
+      foreArm: new CapsuleGeometry(RAYON.avantBras, DIM.foreArm - 0.04, 6, 12).rotateX(Math.PI / 2),
+      // arête du cubitus (côté auriculaire) : la partie osseuse qu'on ne présente pas au coup
+      cubitus: new BoxGeometry(0.014, 0.008, DIM.foreArm * 0.72),
+      thigh: new CapsuleGeometry(RAYON.cuisse, DIM.thigh - 0.06, 6, 14),
+      shin: new CapsuleGeometry(RAYON.jambe, DIM.shin - 0.06, 6, 12),
+      abdomen: new CapsuleGeometry(RAYON.abdomen, DIM.waist, 6, 16),
+      lombaires: new CapsuleGeometry(RAYON.lombaires, DIM.spine / 2, 6, 16),
+      shoulders: new CapsuleGeometry(RAYON.epaules, DIM.shoulderHalf * 2 - 0.02, 6, 12),
+      neck: new CapsuleGeometry(RAYON.cou, DIM.neck + 0.04, 4, 10),
       joint: new SphereGeometry(1, 16, 12),
-      pad: new CylinderGeometry(0.11, 0.11, 0.06, 24),
+      pad: new CylinderGeometry(PATTE.rayon, PATTE.rayon, PATTE.epaisseur, 24),
       belt: new TorusGeometry(0.14, 0.022, 8, 28),
       axe: new CylinderGeometry(0.008, 0.008, 1, 8),
     }),
@@ -168,7 +183,8 @@ export function Mannequin({ track, playback, palette, ceinture, axes, fantome }:
   )
 
   useFrame(() => {
-    apply(r.current, solvePose(samplePose(track.keys, playback.t)))
+    const a = scene(playback.t).get(track.id)
+    if (a) apply(r.current, a.local)
   })
 
   const transparence = fantome ? { transparent: true, opacity: 0.28, depthWrite: false } : {}
@@ -180,9 +196,14 @@ export function Mannequin({ track, playback, palette, ceinture, axes, fantome }:
       <mesh ref={set(`upperArm${s}`)} geometry={geo.upperArm} castShadow>
         {corps}
       </mesh>
-      <mesh ref={set(`foreArm${s}`)} geometry={geo.foreArm} castShadow>
-        {corps}
-      </mesh>
+      <group ref={set(`foreArm${s}`)}>
+        <mesh geometry={geo.foreArm} castShadow>
+          {corps}
+        </mesh>
+        <mesh geometry={geo.cubitus} position={[0, -RAYON.avantBras + 0.002, 0.01]}>
+          <meshStandardMaterial color={COULEUR_OS} roughness={0.7} {...transparence} />
+        </mesh>
+      </group>
       <mesh ref={set(`elbow${s}`)} geometry={geo.joint} scale={0.044} castShadow>
         {sombre}
       </mesh>
@@ -207,6 +228,18 @@ export function Mannequin({ track, playback, palette, ceinture, axes, fantome }:
       <group ref={set(`palm${s}`)} visible={false}>
         <RoundedBox args={[0.032, 0.085, 0.17]} radius={0.014} smoothness={3} castShadow>
           {sombre}
+        </RoundedBox>
+      </group>
+      {/* main qui saisit : paume, doigts recourbés côté paume, pouce opposé */}
+      <group ref={set(`grip${s}`)} visible={false}>
+        <RoundedBox args={[0.032, 0.085, 0.1]} radius={0.014} smoothness={3} castShadow>
+          {sombre}
+        </RoundedBox>
+        <RoundedBox args={[0.05, 0.08, 0.026]} radius={0.011} smoothness={2} position={[(s === 'L' ? -1 : 1) * 0.018, 0, 0.058]} castShadow>
+          {sombre}
+        </RoundedBox>
+        <RoundedBox args={[0.024, 0.022, 0.06]} radius={0.009} smoothness={2} position={[(s === 'L' ? -1 : 1) * 0.026, 0.048, 0.012]} castShadow>
+          {corps}
         </RoundedBox>
       </group>
       <mesh ref={set(`thigh${s}`)} geometry={geo.thigh} castShadow>
@@ -269,6 +302,9 @@ export function Mannequin({ track, playback, palette, ceinture, axes, fantome }:
           </mesh>
         ))}
       <mesh ref={set('abdomen')} geometry={geo.abdomen} castShadow>
+        {corps}
+      </mesh>
+      <mesh ref={set('lombaires')} geometry={geo.lombaires} castShadow>
         {corps}
       </mesh>
       <mesh ref={set('chest')} geometry={geo.joint} scale={[0.17, 0.2, 0.11]} castShadow>

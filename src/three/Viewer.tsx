@@ -5,14 +5,18 @@ import { getClip } from '../anim/clips'
 import { isGardeConfig, type GardeConfig } from '../anim/gardes'
 import { GardeReglage } from '../components/GardeReglage'
 import { gardeDe, setGarde, useProgression } from '../progress/store'
-import { currentStep, mirrorClip, tracePoints } from '../anim/sample'
+import { currentStep, mirrorClip } from '../anim/sample'
+import { lecteurScene, tracePoints } from '../anim/scene'
 import type { Clip, Variante, Variantes } from '../anim/types'
+import { Impacts, ralentiAuxImpacts } from './Impacts'
 import { COULEUR_AXE_BASSIN, COULEUR_AXE_EPAULES, Mannequin, PALETTES } from './Mannequin'
+import { Objets } from './Objets'
 import { Playback } from './playback'
+import { PointsCles } from './PointsCles'
 
 export type CamPreset = 'trois-quarts' | 'profil' | 'face' | 'dessus' | 'pratiquant' | 'gros-plan'
 
-const CAMS: Record<CamPreset, { label: string; pos: [number, number, number]; target: [number, number, number] }> = {
+export const CAMS: Record<CamPreset, { label: string; pos: [number, number, number]; target: [number, number, number] }> = {
   'trois-quarts': { label: '3/4', pos: [3.1, 1.6, 2.25], target: [0, 0.98, 0.6] },
   profil: { label: 'Profil', pos: [3.3, 1.2, 0.65], target: [0, 0.98, 0.65] },
   face: { label: 'Face', pos: [0.9, 1.5, 3.5], target: [0, 1.0, 0.3] },
@@ -22,9 +26,44 @@ const CAMS: Record<CamPreset, { label: string; pos: [number, number, number]; ta
   'gros-plan': { label: 'Gros plan', pos: [0.95, 1.85, 0.05], target: [0.03, 1.42, 0.6] },
 }
 
+/** Fond, lumières et sol communs au lecteur et à l'atelier. */
+export function Decor() {
+  return (
+    <>
+      <color attach="background" args={['#161b23']} />
+      <fog attach="fog" args={['#161b23', 7, 14]} />
+      <hemisphereLight args={['#dfe8ff', '#2a2f38', 0.9]} />
+      <directionalLight
+        position={[3, 6, 2.5]}
+        intensity={1.6}
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-left={-3}
+        shadow-camera-right={3}
+        shadow-camera-top={3}
+        shadow-camera-bottom={-3}
+      />
+      <mesh rotation-x={-Math.PI / 2} receiveShadow>
+        <planeGeometry args={[12, 12]} />
+        <meshStandardMaterial color="#1f2530" roughness={0.95} />
+      </mesh>
+      <Grid
+        position={[0, 0.002, 0]}
+        args={[12, 12]}
+        cellSize={0.5}
+        cellColor="#2b3341"
+        sectionSize={1}
+        sectionColor="#3a4456"
+        fadeDistance={10}
+        infiniteGrid={false}
+      />
+    </>
+  )
+}
+
 const VITESSES = [0.25, 0.5, 1]
 
-function Driver({ playback }: { playback: Playback }) {
+export function Driver({ playback }: { playback: Playback }) {
   useFrame((_, dt) => playback.tick(dt))
   return null
 }
@@ -67,6 +106,7 @@ interface Props {
     pause?: boolean
     miroir?: boolean
     axes?: boolean
+    ralenti?: boolean
     garde?: Partial<GardeConfig>
     variantes?: Variantes
   }
@@ -120,6 +160,7 @@ function ViewerClip({
   const [trace, setTrace] = useState(true)
   const [axes, setAxes] = useState(initial?.axes ?? true)
   const [cam, setCam] = useState<CamPreset>(initial?.cam ?? 'trois-quarts')
+  const [ralenti, setRalenti] = useState(initial?.ralenti ?? false)
 
   const shown = useMemo(() => (miroir ? mirrorClip(clip) : clip), [clip, miroir])
   const playback = useMemo(
@@ -128,14 +169,20 @@ function ViewerClip({
     [clip.id, clip.duree],
   )
   const snap = useSyncExternalStore(playback.subscribe, playback.getSnapshot)
+  // une seule résolution de la scène par image, partagée par tous les mannequins
+  const lire = useMemo(() => lecteurScene(shown), [shown])
+  const aImpacts = (shown.contacts ?? []).some((c) => c.type === 'frappe' || c.type === 'blocage')
+  useEffect(() => {
+    playback.ralenti = ralenti && aImpacts ? ralentiAuxImpacts(shown) : undefined
+  }, [playback, shown, ralenti, aImpacts])
   const aPartenaire = shown.acteurs.some((a) => a.role === 'partenaire')
 
   const traces = useMemo(
     () =>
       (shown.traces ?? []).map((tr) => ({
-        key: `${tr.acteur}-${tr.membre}`,
+        key: `${tr.acteur}-${tr.membre}-${tr.objet ?? ''}`,
         couleur: tr.couleur ?? '#f2b33d',
-        points: tracePoints(shown, tr.acteur, tr.membre),
+        points: tracePoints(shown, tr),
       })),
     [shown],
   )
@@ -153,33 +200,7 @@ function ViewerClip({
       <div className="viewer-canvas">
         <WebGLBoundary>
           <Canvas shadows dpr={[1, 2]} camera={{ fov: 38, position: CAMS[cam].pos }} gl={{ preserveDrawingBuffer: true }}>
-            <color attach="background" args={['#161b23']} />
-            <fog attach="fog" args={['#161b23', 7, 14]} />
-            <hemisphereLight args={['#dfe8ff', '#2a2f38', 0.9]} />
-            <directionalLight
-              position={[3, 6, 2.5]}
-              intensity={1.6}
-              castShadow
-              shadow-mapSize={[1024, 1024]}
-              shadow-camera-left={-3}
-              shadow-camera-right={3}
-              shadow-camera-top={3}
-              shadow-camera-bottom={-3}
-            />
-            <mesh rotation-x={-Math.PI / 2} receiveShadow>
-              <planeGeometry args={[12, 12]} />
-              <meshStandardMaterial color="#1f2530" roughness={0.95} />
-            </mesh>
-            <Grid
-              position={[0, 0.002, 0]}
-              args={[12, 12]}
-              cellSize={0.5}
-              cellColor="#2b3341"
-              sectionSize={1}
-              sectionColor="#3a4456"
-              fadeDistance={10}
-              infiniteGrid={false}
-            />
+            <Decor />
             <Driver playback={playback} />
             {shown.acteurs
               .filter((a) => partenaire || a.role !== 'partenaire')
@@ -188,6 +209,7 @@ function ViewerClip({
                   key={a.id}
                   track={a}
                   playback={playback}
+                  scene={lire}
                   palette={PALETTES[a.role]}
                   ceinture={a.role === 'pratiquant' ? ceinture : undefined}
                   axes={axes && a.role === 'pratiquant'}
@@ -198,6 +220,8 @@ function ViewerClip({
               traces.map((tr) => (
                 <Line key={tr.key} points={tr.points} color={tr.couleur} lineWidth={2.5} transparent opacity={0.85} />
               ))}
+            {shown.objets && <Objets objets={shown.objets} playback={playback} scene={lire} />}
+            {aImpacts && <Impacts clip={shown} playback={playback} />}
             <Camera preset={cam} solo={!aPartenaire || !partenaire} miroir={miroir} />
           </Canvas>
         </WebGLBoundary>
@@ -210,6 +234,9 @@ function ViewerClip({
           <span>{step.texte}</span>
         </div>
       )}
+
+      {/* points clés vérifiés sur le clip droitier (ils sont symétriques en gaucher) */}
+      <PointsCles clip={clip} t={snap.t} />
 
       <div className="viewer-controls">
         <div className="row">
@@ -271,6 +298,11 @@ function ViewerClip({
           {traces.length > 0 && (
             <label>
               <input type="checkbox" checked={trace} onChange={(e) => setTrace(e.target.checked)} /> Trajectoire
+            </label>
+          )}
+          {aImpacts && (
+            <label title="L’animation ralentit autour de chaque impact">
+              <input type="checkbox" checked={ralenti} onChange={(e) => setRalenti(e.target.checked)} /> Ralenti à l’impact
             </label>
           )}
           <label title="Ligne des hanches (orange) et des épaules (turquoise), avec un repère vers l’avant">
