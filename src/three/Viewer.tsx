@@ -1,6 +1,7 @@
 import { Component, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { CameraControls, Grid, Line } from '@react-three/drei'
+import { useClipPret } from '../anim/charger'
 import { getClip } from '../anim/clips'
 import { isGardeConfig, type GardeConfig } from '../anim/gardes'
 import { GardeReglage } from '../components/GardeReglage'
@@ -129,11 +130,11 @@ export default function Viewer({ clipId, ceinture, initial }: Props) {
     setGarde(g)
   }
   const [variantes, setVariantes] = useState<Variantes>(() => initial?.variantes ?? {})
-  const clip = useMemo(() => getClip(clipId, garde, variantes), [clipId, garde, variantes])
-  if (!clip) return <div className="viewer-erreur">Animation introuvable : {clipId}</div>
+  const demande = useMemo(() => getClip(clipId, garde, variantes), [clipId, garde, variantes])
+  if (!demande) return <div className="viewer-erreur">Animation introuvable : {clipId}</div>
   return (
-    <ViewerClip
-      clip={clip}
+    <Prepare
+      demande={demande}
       ceinture={ceinture}
       initial={initial}
       garde={garde}
@@ -144,21 +145,41 @@ export default function Viewer({ clipId, ceinture, initial }: Props) {
   )
 }
 
+type PropsClip = {
+  clip: Clip
+  garde: GardeConfig
+  onGarde: (g: GardeConfig) => void
+  variantes: Variantes
+  onVariante: (id: string, option: string) => void
+  /** Le mouvement des nouveaux réglages est en préparation (on montre encore le précédent). */
+  attend: boolean
+} & Omit<Props, 'clipId'>
+
+/** Attend que le mouvement soit prêt ; quand on change un réglage, l'ancien reste affiché en attendant. */
+function Prepare({ demande, ...reste }: { demande: Clip } & Omit<PropsClip, 'clip' | 'attend'>) {
+  const { clip, attend } = useClipPret(demande, 180)
+  // autre technique : ne pas montrer l'ancienne
+  if (!clip || clip.id !== demande.id)
+    return (
+      <div className="viewer">
+        <div className="viewer-canvas viewer-attente" role="status">
+          Préparation du mouvement…
+        </div>
+      </div>
+    )
+  return <ViewerClip clip={clip} attend={attend} {...reste} />
+}
+
 function ViewerClip({
   clip,
+  attend,
   ceinture,
   initial,
   garde,
   onGarde,
   variantes,
   onVariante,
-}: {
-  clip: Clip
-  garde: GardeConfig
-  onGarde: (g: GardeConfig) => void
-  variantes: Variantes
-  onVariante: (id: string, option: string) => void
-} & Omit<Props, 'clipId'>) {
+}: PropsClip) {
   const [miroir, setMiroir] = useState(initial?.miroir ?? false)
   const [partenaire, setPartenaire] = useState(true)
   const [trace, setTrace] = useState(true)
@@ -229,6 +250,11 @@ function ViewerClip({
             <Camera preset={cam} solo={!aPartenaire || !partenaire} miroir={miroir} cadrage={clip.cadrage} />
           </Canvas>
         </WebGLBoundary>
+        {attend && (
+          <span className="viewer-maj" role="status">
+            Préparation du mouvement…
+          </span>
+        )}
       </div>
       {step && (
         <div className="viewer-caption" aria-live="polite">

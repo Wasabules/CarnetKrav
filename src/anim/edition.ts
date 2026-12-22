@@ -23,7 +23,7 @@ export function avecPose(clip: Clip, acteur: string, index: number, pose: Pose):
   return avecCles(clip, acteur, (keys) => keys.map((k, i) => (i === index ? { ...k, pose } : k)))
 }
 
-/** Déplace la cible d'un effecteur (position dans le repère de l'acteur, ou décalage si la main est accrochée). */
+/** Déplace la cible d'un effecteur (position dans le repère de l'acteur). */
 export function deplacer(pose: Pose, e: Effecteur, pos: Vec3): Pose {
   return { ...pose, [e]: { ...pose[e], pos } }
 }
@@ -91,9 +91,6 @@ export function exporterPose(p: Pose, retrait = ''): string {
 
 /** Toutes les clés d'un acteur, prêtes à coller dans `keys: [...]`. */
 export function exporterCles(keys: Key[]): string {
-  const corps = keys.map((k) => {
-    const ease = k.ease ? `, ease: '${k.ease}'` : ''
-    return `  { t: ${arrondi(k.t, 3)}, pose: ${exporterPose(k.pose, '  ')}${ease} },`
-  })
+  const corps = keys.map((k) => `  { t: ${arrondi(k.t, 3)}, pose: ${exporterPose(k.pose, '  ')} },`)
   return `[\n${corps.join('\n')}\n]`
 }

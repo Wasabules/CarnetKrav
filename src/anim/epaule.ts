@@ -79,14 +79,58 @@ export interface BrasResolu {
   horsCone: number
 }
 
-const PAS = 90 // échantillons sur le tour du coude
+/** Flexion maximale du coude (degrés) : au-delà, l'avant-bras bute contre le bras. */
+export const FLEXION_COUDE_MAX = 150
+/** Bras le plus tendu (degrés) : on ne verrouille pas le coude, ni en frappant ni en bloquant. */
+export const FLEXION_COUDE_MIN = 6
+/** Pas de recherche d'une place permise pour le coude (degrés, autour du bras). */
+const PAS = 4
+
+/**
+ * Rotation et dépassement du cône pour une place du coude, en nombres (cette fonction est appelée
+ * des centaines de milliers de fois par clip). `d` : direction du bras, `f` : de l'avant-bras,
+ * `p` : direction où sort le coude ; repère miroir du buste, vecteurs unitaires.
+ */
+function mesurerCoude(dx: number, dy: number, dz: number, fx: number, fy: number, fz: number, px: number, py: number, pz: number) {
+  // où part l'avant-bras, perpendiculairement au bras
+  let k = fx * dx + fy * dy + fz * dz
+  let ax = fx - k * dx
+  let ay = fy - k * dy
+  let az = fz - k * dz
+  if (ax * ax + ay * ay + az * az < 0.0025) {
+    // bras presque tendu : l'avant-bras « plierait » du côté opposé au coude
+    k = -(px * dx + py * dy + pz * dz)
+    ax = -px - k * dx
+    ay = -py - k * dy
+    az = -pz - k * dz
+  }
+  // avant-bras à rotation nulle : AVANT_REPOS amené par le plus court chemin de REPOS à d
+  const wx = REPOS.y * dz - REPOS.z * dy
+  const wy = REPOS.z * dx - REPOS.x * dz
+  const wz = REPOS.x * dy - REPOS.y * dx
+  const c = 1 / Math.max(1e-6, 1 + REPOS.x * dx + REPOS.y * dy + REPOS.z * dz)
+  const { x: vx, y: vy, z: vz } = AVANT_REPOS
+  const ux = wy * vz - wz * vy
+  const uy = wz * vx - wx * vz
+  const uz = wx * vy - wy * vx
+  const nx = vx + ux + (wy * uz - wz * uy) * c
+  const ny = vy + uy + (wz * ux - wx * uz) * c
+  const nz = vz + uz + (wx * uy - wy * ux) * c
+  const s = (ny * az - nz * ay) * dx + (nz * ax - nx * az) * dy + (nx * ay - ny * ax) * dz
+  const rotation = -Math.atan2(s, nx * ax + ny * ay + nz * az) * R2D
+
+  const derriere = Math.asin(borne(-dz)) * R2D - (45 - 30 * dy)
+  const h = Math.hypot(dx, dz)
+  // près de la verticale, la direction horizontale ne veut plus rien dire : on l'estompe
+  const travers = dz >= 0 ? (Math.atan2(dz, dx) * R2D - AMPLITUDE_EPAULE.travers) * Math.max(0, Math.min(1, (h - 0.2) / 0.3)) : 0
+  const dosOppose = dz < -0.1 && dx < -0.2 ? (Math.asin(borne(-dx)) - Math.asin(0.2)) * R2D : 0
+  return { rotation, cone: Math.max(0, derriere, travers, dosOppose) }
+}
 
 /**
  * Bras à deux segments avec une vraie épaule. Le coude peut tourner autour de l'axe
- * épaule-poignet ; on choisit sa place :
- * - `rotation` donnée : la place qui donne cette rotation du bras (interpolation sans à-coup) ;
- * - sinon `indice` : la direction indiquée, si l'épaule la permet ; sinon la place permise la
- *   plus proche (le coude ne plie jamais à l'envers).
+ * épaule-poignet ; on prend la direction indiquée (`indice`) si l'épaule la permet, sinon la place
+ * permise la plus proche (le coude ne plie jamais à l'envers).
  * `versBuste` convertit une direction du monde dans le repère miroir du buste.
  */
 export function resoudreBras(
@@ -96,83 +140,71 @@ export function resoudreBras(
   b: number,
   indice: Vector3,
   versBuste: (w: Vector3) => Vector3,
-  rotation?: number,
 ): BrasResolu {
   const toT = cible.clone().sub(epaule)
   const len = toT.length()
   const dir = len > 1e-6 ? toT.divideScalar(len) : new Vector3(0, -1, 0)
-  const dd = Math.min(Math.max(len, Math.abs(a - b) + 1e-4), a + b - 1e-4)
+  const allonge = (flexion: number) => Math.sqrt(a * a + b * b + 2 * a * b * Math.cos(flexion * D2R))
+  const dd = Math.min(Math.max(len, allonge(FLEXION_COUDE_MAX)), allonge(FLEXION_COUDE_MIN))
   const poignet = epaule.clone().addScaledVector(dir, dd)
   const x = (a * a - b * b + dd * dd) / (2 * dd)
   const h = Math.sqrt(Math.max(0, a * a - x * x))
-  // base du cercle du coude (quelconque : seule la place finale compte)
-  const e1 = Math.abs(dir.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)
-  e1.sub(dir.clone().multiplyScalar(e1.dot(dir))).normalize()
+
+  // e1 : direction indiquée par l'auteur, e2 complète la base du cercle du coude
+  const e1 = indice.clone().sub(dir.clone().multiplyScalar(indice.dot(dir)))
+  if (e1.lengthSq() < 1e-8) e1.set(0, 1, 0).sub(dir.clone().multiplyScalar(dir.y))
+  if (e1.lengthSq() < 1e-8) e1.set(1, 0, 0).sub(dir.clone().multiplyScalar(dir.x))
+  e1.normalize()
   const e2 = new Vector3().crossVectors(dir, e1)
 
-  const evaluer = (phi: number): BrasResolu => {
-    const perp = e1.clone().multiplyScalar(Math.cos(phi)).addScaledVector(e2, Math.sin(phi))
-    const coude = epaule.clone().addScaledVector(dir, x).addScaledVector(perp, h)
-    const d = versBuste(coude.clone().sub(epaule)).normalize()
-    const f = versBuste(poignet.clone().sub(coude)).normalize()
-    let pli = f.clone().sub(d.clone().multiplyScalar(f.dot(d)))
-    // bras presque tendu : l'avant-bras « plierait » du côté opposé au coude
-    if (pli.lengthSq() < 0.0025) pli = versBuste(perp.clone().negate())
-    pli.sub(d.clone().multiplyScalar(pli.dot(d))).normalize()
-    return { coude, poignet, perp, rotation: rotationBras(d, pli), horsCone: horsCone(d) }
+  const D = versBuste(dir)
+  const E1 = versBuste(e1)
+  const E2 = versBuste(e2)
+  const mesurer = (phi: number) => {
+    const c = Math.cos(phi)
+    const s = Math.sin(phi)
+    const px = E1.x * c + E2.x * s
+    const py = E1.y * c + E2.y * s
+    const pz = E1.z * c + E2.z * s
+    const [u, w, g] = [x / a, h / a, (dd - x) / b]
+    const q = h / b
+    return mesurerCoude(D.x * u + px * w, D.y * u + py * w, D.z * u + pz * w, D.x * g - px * q, D.y * g - py * q, D.z * g - pz * q, px, py, pz)
   }
   const [rmin, rmax] = AMPLITUDE_EPAULE.rotation
-  const valide = (r: BrasResolu) => r.horsCone <= 0 && r.rotation >= rmin && r.rotation <= rmax
-  const angle = (i: number) => (i / PAS) * 2 * Math.PI
-  // tour complet du coude, calculé seulement si besoin (l'indication de l'auteur suffit le plus souvent)
-  let tourCalcule: BrasResolu[] | undefined
-  const tour = () => (tourCalcule ??= Array.from({ length: PAS }, (_, i) => evaluer(angle(i))))
+  const depasse = (m: { rotation: number; cone: number }) => m.cone + Math.max(0, rmin - m.rotation, m.rotation - rmax)
 
-  // place indiquée par l'auteur
-  let p = indice.clone().sub(dir.clone().multiplyScalar(indice.dot(dir)))
-  if (p.lengthSq() < 1e-8) p = e1.clone()
-  const phiIndice = Math.atan2(p.dot(e2), p.dot(e1))
-  const ecart = (phi: number) => Math.abs(Math.atan2(Math.sin(phi - phiIndice), Math.cos(phi - phiIndice)))
+  const finir = (phi: number): BrasResolu => {
+    const m = mesurer(phi)
+    const perp = e1.clone().multiplyScalar(Math.cos(phi)).addScaledVector(e2, Math.sin(phi))
+    const coude = epaule.clone().addScaledVector(dir, x).addScaledVector(perp, h)
+    return { coude, poignet, perp, rotation: m.rotation, horsCone: m.cone }
+  }
 
-  if (rotation !== undefined) {
-    // la rotation varie continûment avec la place du coude : on cherche où elle vaut `rotation`.
-    // Bras très plié, plusieurs places peuvent convenir : on garde la plus proche de l'indice.
-    let meilleur: { r: BrasResolu; phi: number } | undefined
-    for (let i = 0; i < PAS; i++) {
-      const a0 = tour()[i]
-      const a1 = tour()[(i + 1) % PAS]
-      if (Math.abs(a0.rotation - a1.rotation) > 90) continue // passage par ±180°
-      if ((a0.rotation - rotation) * (a1.rotation - rotation) > 0) continue
-      const w = a1.rotation === a0.rotation ? 0 : (rotation - a0.rotation) / (a1.rotation - a0.rotation)
-      const phi = angle(i) + w * (angle(1) - angle(0))
-      const r = evaluer(phi)
-      const mieux =
-        !meilleur ||
-        r.horsCone < meilleur.r.horsCone - 1e-6 ||
-        (r.horsCone <= meilleur.r.horsCone + 1e-6 && ecart(phi) < ecart(meilleur.phi))
-      if (mieux) meilleur = { r, phi }
+  let pire = depasse(mesurer(0))
+  if (pire <= 0) return finir(0)
+  // sinon on s'écarte pas à pas de l'indication, des deux côtés, jusqu'à une place permise
+  let meilleur = 0
+  for (let k = 1; k <= 180 / PAS; k++) {
+    for (const sens of [1, -1]) {
+      const phi = sens * k * PAS * D2R
+      const e = depasse(mesurer(phi))
+      if (e <= 0) {
+        // affinée jusqu'à la limite
+        let lo = phi
+        let hi = sens * (k - 1) * PAS * D2R
+        for (let i = 0; i < 9; i++) {
+          const mid = (lo + hi) / 2
+          if (depasse(mesurer(mid)) <= 0) lo = mid
+          else hi = mid
+        }
+        return finir(lo)
+      }
+      if (e < pire) {
+        pire = e
+        meilleur = phi
+      }
     }
-    if (meilleur) return meilleur.r
-    return tour().reduce((m, r) => (Math.abs(r.rotation - rotation) < Math.abs(m.rotation - rotation) ? r : m))
   }
-
-  const voulu = evaluer(phiIndice)
-  if (valide(voulu)) return voulu
-  // sinon la place permise la plus proche, affinée jusqu'à la limite
-  let iBest = -1
-  for (let i = 0; i < PAS; i++) if (valide(tour()[i]) && (iBest < 0 || ecart(angle(i)) < ecart(angle(iBest)))) iBest = i
-  if (iBest < 0) {
-    // aucune place parfaitement permise (bras au bord de l'épaule) : la moins mauvaise, jamais un coude à l'envers
-    const depasse = (r: BrasResolu) => r.horsCone + Math.max(0, rmin - r.rotation, r.rotation - rmax)
-    return tour().reduce((m, r) => (depasse(r) < depasse(m) ? r : m))
-  }
-  // dichotomie entre la place permise et l'indice
-  let lo = angle(iBest)
-  let hi = lo + Math.atan2(Math.sin(phiIndice - lo), Math.cos(phiIndice - lo))
-  for (let k = 0; k < 12; k++) {
-    const mid = (lo + hi) / 2
-    if (valide(evaluer(mid))) lo = mid
-    else hi = mid
-  }
-  return evaluer(lo)
+  // aucune place parfaitement permise (bras au bord de l'épaule) : la moins mauvaise, jamais un coude à l'envers
+  return finir(meilleur)
 }

@@ -10,35 +10,19 @@
  *
  * Les mains et les pieds sont des cibles : bras et jambes sont résolus par
  * cinématique inverse à deux segments (épaule-coude-poignet, hanche-genou-cheville).
- * Une cible peut être accrochée à un repère d'un autre acteur (`sur`) : elle suit alors
- * ce repère quand l'autre bouge (saisie, blocage, frappe sur une cible précise).
+ *
+ * Les poses clés disent l'intention. Le mouvement réellement joué est calculé à partir d'elles
+ * (mouvement.ts) : pieds plantés et vrais pas, bassin porté par les appuis, contacts déclarés
+ * (`Clip.contacts`) atteints et tenus, membres qui se repoussent au lieu de se traverser.
  */
 export type Vec3 = [number, number, number]
-
-/**
- * Courbe d'avancement entre deux clés. `inOut` (cubique) part et arrive lentement mais triple la
- * vitesse moyenne au milieu : bon pour un coup sec. `doux` (sinusoïde, ×1,6 au milieu) convient
- * aux déplacements du corps entier (bond, pas).
- */
-export type Ease = 'linear' | 'inOut' | 'out' | 'in' | 'doux'
 
 /** Forme de la main. */
 export type FormeMain = 'poing' | 'ouverte' | 'saisie'
 
-/** Cible exprimée par rapport à un repère du corps d'un autre acteur (voir corps.ts). */
-export interface Attache {
-  acteur: string
-  /** Nom du repère, par ex. « poignetR », « machoireL », « avantBrasR ». */
-  repere: string
-}
-
 export interface HandPose {
-  /**
-   * Position du poignet (repère acteur). Avec `sur`, c'est un décalage (repère acteur)
-   * par rapport au repère visé.
-   */
+  /** Position du poignet (repère acteur). Un contact déclaré dans le clip l'ajuste pour toucher juste. */
   pos: Vec3
-  sur?: Attache
   /**
    * Rotation de l'avant-bras, mesurée comme en anatomie (par rapport au bras, pas au buste) :
    * 0 = position neutre, pouce du côté opposé au coude (« tenir une pinte » quand le coude est plié),
@@ -50,12 +34,6 @@ export interface HandPose {
    * ne permet pas cette place, le coude prend la place permise la plus proche (jamais à l'envers).
    */
   elbow?: Vec3
-  /**
-   * Rotation du bras dans l'épaule, en degrés (+ = externe : avant-bras qui s'ouvre vers
-   * l'extérieur ; − = interne). Prioritaire sur `elbow`. La scène la calcule à chaque clé et
-   * l'interpole entre les clés : le coude ne bascule jamais d'un coup.
-   */
-  rotation?: number
   /** Normale d'une patte d'ours tenue par cette main (repère acteur). */
   pad?: Vec3
   /** Forme de la main (poing fermé par défaut). */
@@ -64,7 +42,12 @@ export interface HandPose {
   poignet?: number
   /** Inclinaison du poignet : positif = côté pouce (radiale), négatif = côté auriculaire (cubitale). */
   inclinaison?: number
-  /** Clavicule : épaule montée (`hausse`, m) et avancée (`avance`, m), par ex. pour protéger le cou. */
+  /** Fermeture de la main (0 = doigts tendus, 1 = poing), calculée entre deux formes ; sinon déduite de `main`. */
+  fermeture?: number
+  /**
+   * Clavicule : épaule montée (`hausse`, m) et avancée (`avance`, m) en plus de ce que le bras
+   * entraîne déjà (l'épaule monte avec le bras, avance avec un bras qui se tend devant).
+   */
   epaule?: { hausse?: number; avance?: number }
 }
 
@@ -75,6 +58,8 @@ export interface FootPose {
   yaw?: number
   /** Talon levé : positif = pointe vers le bas. */
   pitch?: number
+  /** Direction dans laquelle plie le genou (repère de l'acteur) ; par défaut, au-dessus des orteils. */
+  genou?: Vec3
 }
 
 export interface Pose {
@@ -89,11 +74,25 @@ export interface Pose {
   footR: FootPose
 }
 
+/**
+ * Pose clé. Le mouvement passe par les clés sans s'y arrêter ; il s'arrête quand deux clés de
+ * suite sont identiques, ou quand il change de sens. Une main qui frappe (contact `frappe` à
+ * l'instant de la clé) arrive à pleine vitesse.
+ */
 export interface Key {
   t: number
   pose: Pose
-  /** Courbe d'accélération du segment qui ARRIVE sur cette clé. */
-  ease?: Ease
+}
+
+/**
+ * Appui d'un pied à l'instant `t`. Entre deux appuis au même endroit, le pied reste planté (il peut
+ * pivoter ou lever le talon) ; entre deux endroits différents, il fait un pas : il quitte le sol.
+ */
+export interface Appui {
+  t: number
+  pied: FootPose
+  /** Pied en l'air à cet instant (coup de genou, coup de pied) : `pied.pos` est alors une cible libre. */
+  enLair?: boolean
 }
 
 export type Role = 'pratiquant' | 'partenaire'
@@ -105,6 +104,11 @@ export interface ActorTrack {
   /** Placement de l'acteur dans la scène : position au sol et orientation. */
   placement: { pos: Vec3; yaw: number }
   keys: Key[]
+  /**
+   * Appuis des pieds, avec leur propre rythme (un pas ne tombe pas toujours sur une pose clé).
+   * Un pied absent d'ici suit les poses clés.
+   */
+  appuis?: { footL?: Appui[]; footR?: Appui[] }
 }
 
 export interface Step {
@@ -133,8 +137,8 @@ export interface Objet {
 }
 
 /**
- * Contact prévu par la technique : frappe, blocage ou saisie. Le moteur vérifie qu'il a
- * bien lieu (bonne surface, bon endroit), l'affiche et peut faire réagir la cible.
+ * Contact prévu par la technique : frappe, blocage ou saisie. Le moteur le fait porter (la surface
+ * vient sur la cible, peau contre peau, et y reste jusqu'à `jusqua`), puis vérifie et l'affiche.
  */
 export interface Contact {
   id: string
@@ -148,8 +152,21 @@ export interface Contact {
   jusqua?: number
   /** Distance maximale tolérée entre les deux (m). */
   tolerance?: number
-  /** Recul de la cible (patte, tête) après l'impact, en mètres. */
-  recul?: { acteur: string; membre: 'handL' | 'handR'; amplitude: number }
+  /** Le membre que le moteur ajuste : celui qui touche (`de`, par défaut) ou celui qui est touché. */
+  bouge?: 'de' | 'sur'
+  /** Durée (s) pendant laquelle le membre converge vers la cible avant le contact, puis s'en écarte après. */
+  approche?: number
+  retrait?: number
+  /**
+   * Saisie : côté du pouce (1 = vers la main de l'autre, -1 = vers son coude) et place de la paume
+   * autour du membre tenu (degrés). Sans précision, le moteur choisit la prise la plus naturelle.
+   */
+  prise?: { sens?: 1 | -1; angle?: number }
+  /**
+   * Réaction de la cible après l'impact, dans le sens du coup : recul de la main qui tient la patte
+   * (en mètres), ou de la tête / du buste touchés (en degrés).
+   */
+  recul?: { acteur: string; membre: 'handL' | 'handR' | 'tete' | 'buste'; amplitude: number }
 }
 
 export interface Clip {

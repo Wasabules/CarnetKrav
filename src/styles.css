@@ -892,6 +892,22 @@ select,
   min-height: 300px;
   touch-action: none;
 }
+.viewer-attente {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.viewer-maj {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: rgb(17 21 28 / 0.8);
+  color: #e7ebf2;
+  font-size: 0.8rem;
+  pointer-events: none;
+}
 .viewer-caption {
   display: flex;
   flex-direction: column;

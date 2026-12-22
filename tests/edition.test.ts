@@ -45,7 +45,6 @@ describe('atelier : édition des clés', () => {
     }
     const toutes = lire<Key[]>(exporterCles(keys))
     expect(toutes.map((k) => k.t)).toEqual(keys.map((k) => k.t))
-    expect(toutes.map((k) => k.ease)).toEqual(keys.map((k) => k.ease))
   })
 })
 

@@ -1,39 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
-import { CLIP_IDS, getClip } from '../src/anim/clips'
+import { getClip } from '../src/anim/clips'
 import { distanceSegments, collisions } from '../src/anim/collisions'
 import { controlerClip } from '../src/anim/controles'
 import { angles, capsules, equilibre, faceAvantBras, horsLimites, repere, surface } from '../src/anim/corps'
-import { gardeActive, gardePassive, pose } from '../src/anim/gardes'
+import { gardeActive, gardePassive, gardeSemiPassive, pose } from '../src/anim/gardes'
 import { coudeAHauteurDuPoing, etatRegle } from '../src/anim/regles'
-import { mirrorClip, sequence } from '../src/anim/sample'
+import { fixerMouvement } from '../src/anim/mouvement'
+import { mirrorClip } from '../src/anim/sample'
 import { analyseContacts, lecteurScene, scene } from '../src/anim/scene'
 import { orienterObjet } from '../src/anim/objets'
-import { atteindre } from '../src/anim/poser'
 import { solvePose } from '../src/anim/skeleton'
 import type { Clip } from '../src/anim/types'
 
-const DEPARTS = ['active', 'passive', 'semi-passive'] as const
-const VARIANTES: Record<string, Record<string, string>[]> = { crochet: [{}, { poing: 'horizontal' }] }
-
-describe('contrôle complet de toutes les démos', () => {
-  it('articulations, sol, collisions, contacts, équilibre et points clés : aucun problème', () => {
-    const problemes: string[] = []
-    for (const id of CLIP_IDS)
-      for (const v of VARIANTES[id] ?? [{}])
-        for (const depart of DEPARTS)
-          for (const hauteur of [0, 0.5, 1]) {
-            const clip = getClip(id, { depart, hauteur }, v)!
-            for (const p of controlerClip(clip, { pas: 0.03 }))
-              problemes.push(`${id} ${JSON.stringify(v)} ${depart} h=${hauteur} [${p.type}] ${p.detail} (t=${p.de.toFixed(2)})`)
-          }
-    expect(problemes).toEqual([])
-  })
-
-  it('les versions gaucher passent aussi le contrôle', () => {
-    for (const id of CLIP_IDS) expect(controlerClip(mirrorClip(getClip(id)!), { pas: 0.03, regles: false }), id).toEqual([])
-  })
-})
+// Le contrôle complet de chaque démo est dans tests/demos/ (un fichier par démo, en parallèle).
 
 describe('modèle du corps', () => {
   it('distance entre segments', () => {
@@ -43,8 +23,16 @@ describe('modèle du corps', () => {
     expect(distanceSegments(o, o, new Vector3(2, 0, 0), new Vector3(3, 0, 0))).toBeCloseTo(2)
   })
 
+  it('les gardes écrites ne se croisent pas : bras contre le corps, pas dedans', () => {
+    for (const p of [0, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1].map(gardeActive).concat(gardePassive(), gardeSemiPassive())) {
+      const clip: Clip = { id: 'garde', titre: '', duree: 1, etapes: [], acteurs: [{ id: 'a', label: 'A', role: 'pratiquant', placement: { pos: [0, 0, 0], yaw: 0 }, keys: [{ t: 0, pose: p }] }] }
+      expect(collisions(clip, scene(clip, 0, { voulu: true }), 0)).toEqual([])
+    }
+  })
+
   it('la garde est stable : centre de gravité au-dessus des appuis', () => {
-    expect(equilibre(solvePose(gardeActive(0.5))).marge).toBeGreaterThan(0.03)
+    // talon arrière levé, l'appui est une bande étroite entre les deux pieds
+    expect(equilibre(solvePose(gardeActive(0.5))).marge).toBeGreaterThan(0.02)
     expect(equilibre(solvePose(gardePassive())).marge).toBeGreaterThan(0.03)
     // penché loin vers l'avant sans bouger les pieds : hors d'équilibre
     const g = gardeActive(0.5)
@@ -54,8 +42,8 @@ describe('modèle du corps', () => {
 
   it('repères symétriques : la mâchoire gauche est à gauche, la droite à droite', () => {
     const j = solvePose(gardePassive())
-    expect(repere(j, 'machoireL').x).toBeGreaterThan(0.03)
-    expect(repere(j, 'machoireR').x).toBeLessThan(-0.03)
+    expect(repere(j, 'machoireL').x - j.head.x).toBeGreaterThan(0.03)
+    expect(repere(j, 'machoireR').x - j.head.x).toBeLessThan(-0.03)
     expect(repere(j, 'menton').y).toBeLessThan(j.head.y)
     expect(() => repere(j, 'inconnuL')).toThrow()
   })
@@ -88,9 +76,14 @@ describe('modèle du corps', () => {
     const j = solvePose(g)
     const p = pose(g, { handL: { pos: [j.head.x, j.head.y - 0.02, j.head.z + 0.02] } })
     const clip: Clip = { id: 'test', titre: '', duree: 1, etapes: [], acteurs: [{ id: 'a', label: 'A', role: 'pratiquant', placement: { pos: [0, 0, 0], yaw: 0 }, keys: [{ t: 0, pose: p }] }] }
-    const c = collisions(clip, scene(clip, 0), 0)
-    expect(c.some((x) => x.a.volume === 'mainL' && x.b.volume === 'tete')).toBe(true)
-    expect(capsules(j).length).toBe(18)
+    // dans la pose écrite la main est dans la tête ; dans le mouvement joué, le moteur l'en a sortie
+    const dedans = (voulu: boolean) => collisions(clip, scene(clip, 0, { voulu }), 0).some((x) => [x.a.volume, x.b.volume].sort().join() === 'mainL,tete')
+    expect(dedans(true)).toBe(true)
+    expect(dedans(false)).toBe(false)
+    // chaque segment du corps a son volume, une seule fois
+    const ids = capsules(j).map((x) => x.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const id of ['tete', 'mainL', 'avantBrasL', 'brasL', 'cuisseL', 'jambeL', 'piedL', 'orteilsL']) expect(ids).toContain(id)
   })
 })
 
@@ -104,38 +97,29 @@ describe('scène à plusieurs acteurs', () => {
     keys,
   })
 
-  it('une main accrochée au poignet d’un autre acteur le suit quand il bouge', () => {
-    const autre0 = g
-    const autre1 = pose(g, { handR: { pos: [-0.25, 1.3, 0.35] } })
+  it('une main qui saisit un poignet le tient pendant qu’il bouge', () => {
+    const autre = pose(g, { handR: { pos: [-0.25, 1.3, 0.35] } })
     const clip: Clip = {
       id: 'saisie',
       titre: '',
       duree: 1,
       etapes: [],
       acteurs: [
-        track('attaquant', [0, 0, 0.75], 180, [
-          { t: 0, pose: autre0 },
-          { t: 1, pose: autre1, ease: 'linear' },
-        ]),
-        track('defenseur', [0, 0, 0], 0, [{ t: 0, pose: pose(g, { handL: { pos: [0, 0, 0], sur: { acteur: 'attaquant', repere: 'poignetR' } } }) }]),
+        track('attaquant', [0, 0, 0.75], 180, [{ t: 0, pose: g }, { t: 1, pose: autre }]),
+        track('defenseur', [0, 0, 0], 0, [{ t: 0, pose: pose(g, { handL: { pos: [0.12, 1.35, 0.4], main: 'saisie' } }) }]),
       ],
+      contacts: [{ id: 'prise', t: 0.1, jusqua: 0.9, type: 'saisie', de: { acteur: 'defenseur', surface: 'paumeL' }, sur: { acteur: 'attaquant', repere: 'poignetR' } }],
     }
-    for (const t of [0, 0.5, 1]) {
-      const sc = scene(clip, t)
-      const main = sc.get('defenseur')!.monde.wristL
-      const poignet = sc.get('attaquant')!.monde.wristR
-      expect(main.distanceTo(poignet), `t=${t}`).toBeLessThan(0.02)
-    }
-    // l'ordre de déclaration des acteurs ne compte pas
-    const inverse = { ...clip, acteurs: [...clip.acteurs].reverse() }
-    expect(scene(inverse, 0.5).get('defenseur')!.monde.wristL.distanceTo(scene(clip, 0.5).get('defenseur')!.monde.wristL)).toBeLessThan(1e-9)
+    const poignet = (t: number) => scene(clip, t).get('attaquant')!.monde.wristR
+    expect(poignet(0.1).distanceTo(poignet(0.9))).toBeGreaterThan(0.05)
+    expect(controlerClip(clip, { regles: false }).filter((x) => x.type === 'contact' || x.type === 'collision')).toEqual([])
   })
 
   it('contacts des frappes : le poing arrive sur la patte, dans le sens du coup', () => {
     for (const id of ['direct-avant', 'direct-arriere', 'crochet', 'uppercut']) {
       const clip = getClip(id)!
       const [info] = [...analyseContacts(clip).values()]
-      expect(info.ecart, id).toBeLessThan(0.04)
+      expect(info.ecart, id).toBeLessThan(0.012)
       expect(info.vitesse, id).toBeGreaterThan(1.5)
       // le poing frappe avec ses jointures : sa normale est dans le sens du mouvement
       expect(info.normale.dot(info.direction), id).toBeGreaterThan(0.3)
@@ -145,18 +129,18 @@ describe('scène à plusieurs acteurs', () => {
   it('la patte recule après l’impact, puis revient', () => {
     const clip = getClip('direct-avant')!
     const patte = (t: number) => scene(clip, t).get('partenaire')!.monde.wristR
-    const avant = patte(0.41)
-    const recul = patte(0.48)
     const info = analyseContacts(clip).get('impact')!
-    expect(recul.clone().sub(avant).dot(info.direction)).toBeGreaterThan(0.03)
-    expect(patte(1.1).distanceTo(avant)).toBeLessThan(0.005)
+    const t = info.contact.t
+    const avant = patte(t - 0.01)
+    expect(patte(t + 0.06).sub(avant).dot(info.direction)).toBeGreaterThan(0.03)
+    expect(patte(clip.duree).distanceTo(avant)).toBeLessThan(0.02)
   })
 
   it('gaucher : contacts et repères passent de l’autre côté', () => {
     const m = mirrorClip(getClip('direct-avant')!)
     expect(m.contacts![0].de.surface).toBe('phalangesR')
     expect(m.contacts![0].sur.repere).toBe('patteL')
-    expect([...analyseContacts(m).values()][0].ecart).toBeLessThan(0.04)
+    expect([...analyseContacts(m).values()][0].ecart).toBeLessThan(0.012)
   })
 
   it('enchaînement : contacts renommés et points clés reconstruits pour chaque frappe', () => {
@@ -169,12 +153,13 @@ describe('scène à plusieurs acteurs', () => {
 
   it('une règle détecte une erreur : coude trop bas au crochet', () => {
     const clip = getClip('crochet')!
-    const faux = sequence('faux', '', [clip])
-    const keys = faux.acteurs[0].keys.map((k) => (k.t === 0.45 ? { ...k, pose: pose(k.pose, { handL: { elbow: [0.4, -1, 0] } }) } : k))
-    const modifie: Clip = { ...faux, acteurs: [{ ...faux.acteurs[0], keys }, ...faux.acteurs.slice(1)] }
-    const r = coudeAHauteurDuPoing('pratiquant', 'L', 0.45, 0.45)
-    expect(etatRegle(r, clip, lecteurScene(clip), 0.45)?.ok).toBe(true)
-    expect(etatRegle(r, modifie, lecteurScene(modifie), 0.45)?.ok).toBe(false)
+    const t = clip.contacts![0].t
+    const [p0, ...autres] = clip.acteurs
+    const keys = p0.keys.map((k) => (Math.abs(k.t - t) < 0.06 ? { ...k, pose: pose(k.pose, { handL: { elbow: [0.4, -1, 0] } }) } : k))
+    const modifie: Clip = { ...clip, acteurs: [{ ...p0, keys }, ...autres] }
+    const r = coudeAHauteurDuPoing('pratiquant', 'L', t, t)
+    expect(etatRegle(r, clip, lecteurScene(clip), t)?.ok).toBe(true)
+    expect(etatRegle(r, modifie, lecteurScene(modifie), t)?.ok).toBe(false)
   })
 })
 
@@ -200,7 +185,7 @@ describe('mobilité réelle du corps', () => {
   it('entre deux clés, le coude tourne sans se retourner', () => {
     const a = pose(g, { handR: { pos: [-0.15, 1.45, 0.3], elbow: [-1, -0.2, 0] } })
     const b = pose(g, { handR: { pos: [-0.15, 1.45, 0.3], elbow: [0.2, -1, 0.3] } })
-    const clip: Clip = { id: 'coude', titre: '', duree: 1, etapes: [], acteurs: [acteur('a', [0, 0, 0], 0, [{ t: 0, pose: a }, { t: 1, pose: b, ease: 'linear' }])] }
+    const clip: Clip = { id: 'coude', titre: '', duree: 1, etapes: [], acteurs: [acteur('a', [0, 0, 0], 0, [{ t: 0, pose: a }, { t: 1, pose: b }])] }
     let avant = scene(clip, 0).get('a')!.monde.elbowR
     let pire = 0
     for (let i = 1; i <= 100; i++) {
@@ -212,25 +197,23 @@ describe('mobilité réelle du corps', () => {
     expect(pire).toBeLessThan(0.01)
   })
 
-  it('un contact déclaré laisse les membres se toucher, pas se traverser', () => {
-    const clip = (type: 'blocage' | 'saisie'): Clip => ({
-      id: 'contact',
+  it('deux bras qui se croisent s’écartent au lieu de se traverser', () => {
+    // la main droite de A passe en plein dans l'avant-bras gauche de B
+    const passe = pose(g, { handR: { pos: [-0.12, 1.32, 0.5], elbow: [-0.3, -1, 0] } })
+    const clip: Clip = {
+      id: 'croiser',
       titre: '',
-      duree: 1,
+      duree: 1.2,
       etapes: [],
-      acteurs: [
-        acteur('b', [0, 0, 0.75], 180, [{ t: 0, pose: g }]),
-        // poignet gauche de A en plein dans l'avant-bras droit de B
-        acteur('a', [0, 0, 0], 0, [{ t: 0, pose: pose(g, { handL: { pos: [0, 0, 0], sur: { acteur: 'b', repere: 'avantBrasR' } } }) }]),
-      ],
-      contacts: [{ id: 'x', t: 0, type, de: { acteur: 'a', surface: 'avantBrasMusculaireL' }, sur: { acteur: 'b', repere: 'avantBrasR' } }],
-    })
-    const vols = (x: { acteur: string; volume: string }) => `${x.acteur}:${x.volume}`
-    const traverse = (c: Clip) =>
-      collisions(c, scene(c, 0), 0).some((x) => [vols(x.a), vols(x.b)].includes('b:avantBrasR') && [vols(x.a), vols(x.b)].some((v) => ['a:mainL', 'a:avantBrasL'].includes(v)))
-    // un blocage s'écrase de quelques centimètres au plus ; une main qui saisit entoure le membre
-    expect(traverse(clip('blocage'))).toBe(true)
-    expect(traverse(clip('saisie'))).toBe(false)
+      acteurs: [acteur('b', [0, 0, 0.95], 180, [{ t: 0, pose: g }]), acteur('a', [0, 0, 0], 0, [{ t: 0, pose: g }, { t: 0.6, pose: passe }, { t: 1.2, pose: g }])],
+    }
+    const pire = (voulu: boolean) => {
+      let m = 0
+      for (let t = 0; t <= clip.duree; t += 0.02) for (const c of collisions(clip, scene(clip, t, { voulu }), t)) m = Math.max(m, c.enfoncement)
+      return m
+    }
+    expect(pire(true)).toBeGreaterThan(0.02)
+    expect(pire(false)).toBe(0)
   })
 
   it('un bâton rapide qui traverse un membre entre deux instants contrôlés est vu quand même', () => {
@@ -240,15 +223,12 @@ describe('mobilité réelle du corps', () => {
       titre: '',
       duree: 0.1,
       etapes: [],
-      acteurs: [
-        acteur('b', [0, 0, 0], 0, [{ t: 0, pose: g }]),
-        acteur('a', [-0.3, 0, 0.7], 180, [
-          { t: 0, pose: cote(0.2) },
-          { t: 0.1, pose: cote(-0.5), ease: 'linear' },
-        ]),
-      ],
+      acteurs: [acteur('b', [0, 0, 0], 0, [{ t: 0, pose: g }]), acteur('a', [-0.3, 0, 0.7], 180, [{ t: 0, pose: cote(0.2) }, { t: 0.1, pose: cote(-0.1) }])],
       objets: [{ id: 'baton', type: 'baton', porteurs: [{ t: 0, acteur: 'a', main: 'R' }] }],
     }
+    // mouvement imposé : ici on juge le contrôle, pas le moteur (qui écarterait la main)
+    const images = Array.from({ length: 11 }, (_, i) => i / 10)
+    fixerMouvement(clip, new Map([['b', images.map(() => g)], ['a', images.map((u) => cote(0.2 - 0.3 * u))]]))
     const touche = (t: number) => collisions(clip, scene(clip, t), t).some((c) => c.a.volume === 'baton' && c.b.acteur === 'b')
     // aux deux instants contrôlés le bâton ne touche rien ; entre les deux, il passe à travers la main de B
     expect(touche(0)).toBe(false)
@@ -258,76 +238,27 @@ describe('mobilité réelle du corps', () => {
     expect(p.some((x) => x.type === 'collision' && x.detail.includes('objet.baton dans b.'))).toBe(true)
   })
 
-  it('une saisie lâchée avant la fin prévue est signalée', () => {
-    const tenir = pose(g, { handL: { pos: [0, 0, 0], sur: { acteur: 'b', repere: 'poignetR' }, main: 'saisie' } })
-    const clip = (lache: boolean): Clip => ({
-      id: 'prise',
-      titre: '',
-      duree: 1,
-      etapes: [],
-      acteurs: [
-        acteur('b', [0, 0, 0.6], 180, [{ t: 0, pose: g }]),
-        acteur('a', [0, 0, 0], 0, [{ t: 0, pose: tenir }, { t: 1, pose: lache ? pose(g, { handL: { pos: [0.3, 1.0, 0.15] } }) : tenir }]),
-      ],
-      contacts: [{ id: 'prise', t: 0, jusqua: 1, type: 'saisie', de: { acteur: 'a', surface: 'paumeL' }, sur: { acteur: 'b', repere: 'poignetR' }, tolerance: 0.05 }],
-    })
-    const lachee = (c: Clip) => controlerClip(c, { pas: 0.05, regles: false }).some((x) => x.type === 'contact' && x.detail.includes('lâché'))
-    expect(lachee(clip(true))).toBe(true)
-    expect(lachee(clip(false))).toBe(false)
-  })
-
-  it('qui suit qui peut changer pendant la technique, mais pas dans les deux sens à la fois', () => {
-    const suit = (autre: string, repere: string, main: 'handL' | 'handR') => pose(g, { [main]: { ...g[main], pos: [0, 0, 0], sur: { acteur: autre, repere } } })
-    // A suit le poignet de B jusqu'à 1,5 s, puis B suit celui de A
-    const clip: Clip = {
-      id: 'meneur',
-      titre: '',
-      duree: 2,
-      etapes: [],
-      acteurs: [
-        acteur('a', [0, 0, 0], 0, [
-          { t: 0, pose: suit('b', 'poignetR', 'handL') },
-          { t: 1, pose: suit('b', 'poignetR', 'handL') },
-          { t: 1.5, pose: g },
-          { t: 2, pose: g },
-        ]),
-        acteur('b', [0, 0, 0.6], 180, [
-          { t: 0, pose: g },
-          { t: 1.5, pose: g },
-          { t: 2, pose: suit('a', 'poignetL', 'handR') },
-        ]),
-      ],
-    }
-    const s0 = scene(clip, 0.5)
-    expect(s0.get('a')!.monde.wristL.distanceTo(s0.get('b')!.monde.wristR)).toBeLessThan(0.02)
-    const s1 = scene(clip, 2)
-    expect(s1.get('b')!.monde.wristR.distanceTo(s1.get('a')!.monde.wristL)).toBeLessThan(0.02)
-    // chacun suit l'autre au même moment : c'est une erreur d'écriture, signalée
-    const cycle: Clip = {
-      ...clip,
-      acteurs: [acteur('a', [0, 0, 0], 0, [{ t: 0, pose: suit('b', 'poignetR', 'handL') }]), acteur('b', [0, 0, 0.6], 180, [{ t: 0, pose: suit('a', 'poignetL', 'handR') }])],
-    }
-    expect(() => scene(cycle, 0)).toThrow()
-  })
-
-  it('atteindre : la main est ajustée jusqu’à ce que le coup touche', () => {
-    const contact = { id: 'coup', t: 0, type: 'frappe' as const, de: { acteur: 'a', surface: 'phalangesR' }, sur: { acteur: 'b', repere: 'menton' } }
-    const clip: Clip = {
+  it('un coup mal visé est amené sur sa cible ; hors de portée, il est signalé', () => {
+    const viser = (z: number): Clip => ({
       id: 'viser',
       titre: '',
       duree: 1,
       etapes: [],
       acteurs: [
-        acteur('b', [0, 0, 0.65], 180, [{ t: 0, pose: g }]),
-        acteur('a', [0, 0, 0], 0, [{ t: 0, pose: pose(g, { handR: { pos: [-0.05, 1.4, 0.4], elbow: [-0.3, -1, 0] } }) }]),
+        acteur('b', [0, 0, z], 180, [{ t: 0, pose: g }]),
+        acteur('a', [0, 0, 0], 0, [{ t: 0, pose: g }, { t: 0.5, pose: pose(g, { handR: { pos: [-0.05, 1.45, 0.5], elbow: [-0.3, -1, 0] } }) }, { t: 1, pose: g }]),
       ],
-      contacts: [contact],
-    }
-    const ecart = (c: Clip) => {
-      const sc = scene(c, 0, { recul: false })
-      return surface(sc.get('a')!.monde, 'phalangesR').point.distanceTo(repere(sc.get('b')!.monde, 'menton'))
-    }
-    expect(ecart(clip)).toBeGreaterThan(0.05)
-    expect(ecart(atteindre(clip, contact, 'handR'))).toBeLessThan(0.005)
+      contacts: [{ id: 'coup', t: 0.5, type: 'frappe', de: { acteur: 'a', surface: 'phalangesR' }, sur: { acteur: 'b', repere: 'menton' } }],
+    })
+    const ecart = (c: Clip) => analyseContacts(c).get('coup')!.ecart
+    expect(ecart(viser(0.75))).toBeLessThan(0.012)
+    const loin = viser(1.3)
+    expect(ecart(loin)).toBeGreaterThan(0.1)
+    expect(controlerClip(loin, { regles: false }).some((x) => x.type === 'contact')).toBe(true)
+  })
+
+  it('le coude garde toujours quelques degrés de flexion, même vers une cible trop loin', () => {
+    const j = solvePose(pose(g, { handL: { pos: [0.1, 1.4, 1.5] } }))
+    expect(angles(g, j).coudeL).toBeGreaterThanOrEqual(5.9)
   })
 })

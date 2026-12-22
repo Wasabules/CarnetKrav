@@ -1,19 +1,18 @@
 import { Quaternion, Vector3 } from 'three'
-import { repere, surface, rayonRepere } from './corps'
+import { ecartContact } from './contacts'
+import { mouvement, poseJouee } from './mouvement'
 import { etatObjet } from './objets'
-import { mixPoseAnatomique, segment } from './sample'
+import { samplePose } from './sample'
 import { quatYXZ, solvePose, v, type Joints } from './skeleton'
-import type { ActorTrack, Clip, Contact, HandPose, Pose, Trace } from './types'
+import type { ActorTrack, Clip, Contact, Pose, Trace } from './types'
 
 /*
  * Scène : tous les acteurs d'un clip à un instant donné, dans un repère commun.
- * C'est ici que les cibles accrochées à un autre acteur (`sur`) sont résolues, et que
- * la cible d'une frappe recule après l'impact.
  */
 
 export interface ActeurEnScene {
   track: ActorTrack
-  /** Pose résolue : toutes les cibles en coordonnées de l'acteur. */
+  /** Pose jouée (repère de l'acteur). */
   pose: Pose
   /** Articulations dans le repère de l'acteur (pour le dessin). */
   local: Joints
@@ -54,72 +53,13 @@ export function jointsMonde(track: ActorTrack, j: Joints): Joints {
 }
 
 /**
- * Ordre de calcul à l'instant `t` : un acteur qui s'accroche à un autre est calculé après lui.
- * Seules comptent les deux clés qui encadrent `t` : qui suit qui peut changer au cours d'une
- * technique (le défenseur va chercher le poignet, puis c'est le bras saisi qui suit sa main).
+ * Scène à l'instant `t`. Avec `voulu`, on obtient les poses clés telles qu'elles sont écrites (pour
+ * régler une pose dans l'atelier), sans le calcul du mouvement.
  */
-function ordre(clip: Clip, t: number): ActorTrack[] {
-  const deps = new Map<string, Set<string>>()
-  for (const a of clip.acteurs) {
-    const d = new Set<string>()
-    const { a: k0, b: k1 } = segment(a.keys, t)
-    for (const p of [k0, k1]) for (const h of [p.handL, p.handR]) if (h.sur && h.sur.acteur !== a.id) d.add(h.sur.acteur)
-    deps.set(a.id, d)
-  }
-  const fait = new Set<string>()
-  const out: ActorTrack[] = []
-  while (out.length < clip.acteurs.length) {
-    const pret = clip.acteurs.find((a) => !fait.has(a.id) && [...deps.get(a.id)!].every((d) => fait.has(d)))
-    if (!pret) throw new Error(`Accroches circulaires entre acteurs dans « ${clip.id} » à t = ${t}`)
-    fait.add(pret.id)
-    out.push(pret)
-  }
-  return out
-}
-
-function resoudreMain(h: HandPose, track: ActorTrack, sc: Scene): HandPose {
-  if (!h.sur) return h
-  const autre = sc.get(h.sur.acteur)
-  if (!autre) throw new Error(`Acteur inconnu : ${h.sur.acteur}`)
-  const cible = versLocal(track, repere(autre.monde, h.sur.repere))
-  return { ...h, sur: undefined, pos: [cible.x + h.pos[0], cible.y + h.pos[1], cible.z + h.pos[2]] }
-}
-
-function resoudre(p: Pose, track: ActorTrack, sc: Scene): Pose {
-  if (!p.handL.sur && !p.handR.sur) return p
-  return { ...p, handL: resoudreMain(p.handL, track, sc), handR: resoudreMain(p.handR, track, sc) }
-}
-
-/** Profil du recul après un impact : monte en 60 ms puis s'amortit. */
-export function profilRecul(dt: number): number {
-  if (dt <= 0 || dt > 0.6) return 0
-  const x = dt / 0.06
-  return x * Math.exp(1 - x)
-}
-
-function avecRecul(p: Pose, track: ActorTrack, clip: Clip, t: number): Pose {
-  const infos = clip.contacts?.length ? analyseContacts(clip) : undefined
-  if (!infos) return p
-  let out = p
-  for (const c of clip.contacts!) {
-    if (!c.recul || c.recul.acteur !== track.id) continue
-    const k = profilRecul(t - c.t) * c.recul.amplitude
-    if (!k) continue
-    const info = infos.get(c.id)
-    if (!info) continue
-    const d = directionVersLocal(track, info.direction).multiplyScalar(k)
-    const h = out[c.recul.membre]
-    out = { ...out, [c.recul.membre]: { ...h, pos: [h.pos[0] + d.x, h.pos[1] + d.y, h.pos[2] + d.z] } }
-  }
-  return out
-}
-
-export function scene(clip: Clip, t: number, options: { recul?: boolean } = {}): Scene {
+export function scene(clip: Clip, t: number, options: { voulu?: boolean } = {}): Scene {
   const sc: Scene = new Map()
-  for (const track of ordre(clip, t)) {
-    const { a, b, u } = segment(track.keys, t)
-    let pose = u === 0 ? resoudre(a, track, sc) : mixPoseAnatomique(resoudre(a, track, sc), resoudre(b, track, sc), u)
-    if (options.recul !== false) pose = avecRecul(pose, track, clip, t)
+  for (const track of clip.acteurs) {
+    const pose = options.voulu ? samplePose(track.keys, t) : poseJouee(clip, track.id, t)
     const local = solvePose(pose)
     sc.set(track.id, { track, pose, local, monde: jointsMonde(track, local) })
   }
@@ -157,32 +97,33 @@ export interface InfoContact {
 
 const cacheContacts = new WeakMap<Clip, Map<string, InfoContact>>()
 
+/** Écart entre les deux surfaces d'un contact dans une scène (m, positif : elles ne se touchent pas). */
+export function mesurerContact(c: Contact, sc: Scene) {
+  const de = sc.get(c.de.acteur)
+  const sur = sc.get(c.sur.acteur)
+  return de && sur ? ecartContact(c, de.monde, sur.monde) : undefined
+}
+
 export function analyseContacts(clip: Clip): Map<string, InfoContact> {
   const deja = cacheContacts.get(clip)
   if (deja) return deja
   const out = new Map<string, InfoContact>()
-  // posé avant le calcul : la scène sans recul n'a pas besoin de ces infos
   cacheContacts.set(clip, out)
+  mouvement(clip)
   for (const c of clip.contacts ?? []) {
-    const ici = scene(clip, c.t, { recul: false })
-    const avant = scene(clip, Math.max(0, c.t - 0.03), { recul: false })
-    const de = ici.get(c.de.acteur)
-    const sur = ici.get(c.sur.acteur)
-    if (!de || !sur) continue
-    const s = surface(de.monde, c.de.surface)
-    const s0 = surface(avant.get(c.de.acteur)!.monde, c.de.surface)
-    const mouvement = s.point.clone().sub(s0.point)
-    const vitesse = mouvement.length() / Math.max(1e-6, c.t - Math.max(0, c.t - 0.03))
-    const cible = repere(sur.monde, c.sur.repere)
+    const t0 = Math.max(0, c.t - 0.03)
+    const ici = mesurerContact(c, scene(clip, c.t))
+    const avant = mesurerContact(c, scene(clip, t0))
+    if (!ici || !avant) continue
+    const mouv = ici.point.clone().sub(avant.point)
     out.set(c.id, {
       contact: c,
-      point: s.point,
-      cible,
-      // jour entre les deux surfaces (un repère pris sur l'axe d'un membre est à son rayon de la peau)
-      ecart: Math.max(0, s.point.distanceTo(cible) - rayonRepere(c.sur.repere)),
-      direction: mouvement.lengthSq() > 1e-10 ? mouvement.normalize() : s.normale.clone(),
-      vitesse,
-      normale: s.normale,
+      point: ici.point,
+      cible: ici.cible,
+      ecart: Math.abs(ici.jour),
+      direction: mouv.lengthSq() > 1e-8 ? mouv.clone().normalize() : ici.normale.clone(),
+      vitesse: mouv.length() / Math.max(1e-6, c.t - t0),
+      normale: ici.normale,
     })
   }
   return out
@@ -214,7 +155,7 @@ export function pointTrace(clip: Clip, sc: Scene, t: number, tr: Trace): Vector3
 }
 
 /** Échantillonne une trajectoire sur toute la durée du clip. */
-export function tracePoints(clip: Clip, tr: Trace, n = 90): Vector3[] {
+export function tracePoints(clip: Clip, tr: Trace, n = Math.ceil(clip.duree * 60)): Vector3[] {
   const pts: Vector3[] = []
   for (let i = 0; i <= n; i++) {
     const t = (clip.duree * i) / n

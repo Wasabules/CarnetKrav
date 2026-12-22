@@ -1,13 +1,14 @@
 import { chaine } from '../sample'
 import { coudeAHauteurDuPoing, contactAtteint, mainEnGarde, mentonRentre, pivotPied } from '../regles'
 import type { Clip, Contact, Variante } from '../types'
-import { type Ctx, garderLaMain, partenaire, pivot, PIVOT, POING, porteur, pose, pratiquant, texteDepart, texteRetour, variante } from './outils'
+import { type Ctx, elan, garderLaMain, img, partenaire, pasAvant, pivot, PIVOT, POING, porteur, pose, pratiquant, texteDepart, texteRetour, variante } from './outils'
 
 /** Crochet : patte tenue devant le visage, côté droit du partenaire, tournée vers le poing qui arrive. */
-const PATTE_CROCHET = porteur({
-  avance: 0.25,
-  R: { pos: [-0.05, 1.45, 0.557], pad: [-0.569, -0.115, 0.814], elbow: [0.5, -1, 0] },
-})
+const patte = (court: number) =>
+  porteur({
+    avance: 0.27 + court,
+    R: { pos: [-0.05, 1.45, 0.577 + court], pad: [-0.569, -0.115, 0.814], elbow: [0.5, -1, 0] },
+  })
 
 /** Orientation du poing au crochet : les deux écoles existent, en boxe comme en Krav Maga. */
 const VARIANTE_POING_CROCHET: Variante = {
@@ -30,6 +31,8 @@ const VARIANTE_POING_CROCHET: Variante = {
 /** Crochet du bras avant : pivot du pied avant, hanches et épaules tournent d'un bloc. */
 export function crochet(c: Ctx): Clip {
   const g = c.garde
+  const { retard, court } = elan(c)
+  const T = img(0.52 + retard) // impact
   // Coude levé sur le côté, l'avant-bras « au repos » met la paume vers le sol (« montre ») ;
   // le poing vertical (« pinte ») demande de tourner l'avant-bras en supination, coude un peu plus bas.
   const vertical = variante(c, VARIANTE_POING_CROCHET) === 'vertical'
@@ -55,7 +58,7 @@ export function crochet(c: Ctx): Clip {
   })
   const touche: Contact = {
     id: 'impact',
-    t: 0.45,
+    t: T,
     type: 'frappe',
     de: { acteur: 'pratiquant', surface: 'phalangesL' },
     sur: { acteur: 'partenaire', repere: 'patteR' },
@@ -64,42 +67,53 @@ export function crochet(c: Ctx): Clip {
   return {
     id: 'crochet',
     titre: 'Crochet du bras avant',
-    duree: 1.3,
+    duree: img(1.4 + retard),
     reglages: ['depart', 'hauteur'],
     variantes: [VARIANTE_POING_CROCHET],
     acteurs: [
-      pratiquant([
-        { t: 0, pose: c.depart },
-        { t: 0.25, pose: c.depart },
-        { t: 0.33, pose: chaine(c.depart, arc, { pieds: 0.55, bassin: 0.45, buste: 0.3, bras: 0.35 }), ease: 'in' },
-        { t: 0.39, pose: arc, ease: 'linear' },
-        { t: 0.45, pose: impact, ease: 'linear' }, // le poing arrive vite et s'arrête sur la cible
-        { t: 0.53, pose: impact },
-        { t: 0.8, pose: g, ease: 'inOut' },
-        { t: 1.3, pose: g },
-      ]),
-      partenaire(PATTE_CROCHET, 1.3),
+      pratiquant(
+        [
+          { t: 0, pose: c.depart },
+          { t: 0.25, pose: c.depart },
+          { t: img(T - 0.15), pose: chaine(c.depart, arc, { pieds: 0.55, bassin: 0.45, buste: 0.3, bras: 0.35 }) },
+          { t: img(T - 0.07), pose: arc },
+          { t: T, pose: impact },
+          { t: img(T + 0.05), pose: impact },
+          { t: img(T + 0.4), pose: g },
+          { t: img(1.4 + retard), pose: g },
+        ],
+        // depuis une position neutre : on se pose d'abord, puis on pivote sur le pied avant
+        {
+          footL: pasAvant(c, img(T - 0.46), img(T - 0.17), g.footL, [
+            { t: 0.25, pied: c.depart.footL },
+            { t: img(T - 0.01), pied: impact.footL },
+            { t: img(T + 0.05), pied: impact.footL },
+            { t: img(T + 0.4), pied: g.footL },
+          ]),
+        },
+      ),
+      partenaire(patte(court), img(1.4 + retard)),
     ],
     etapes: [
       texteDepart(c, 'Distance courte : le crochet ne se donne pas de loin.'),
       {
-        t: 0.3,
+        t: img(T - 0.16),
         titre: 'Le pied avant',
         texte: 'Le pied avant pivote sur l’avant du pied, talon vers l’extérieur, et le genou avant tourne vers l’intérieur. Les hanches lancent la rotation.',
       },
       {
-        t: 0.39,
+        t: img(T - 0.07),
         titre: 'Le coude monte',
         texte: 'Le coude monte à hauteur du poing, sans armer vers l’arrière. Hanches et épaules tournent d’un bloc ; le bras reste plié et verrouillé.',
       },
       {
-        t: 0.45,
+        t: T,
         titre: 'Impact',
         texte: vertical
           ? 'Bras plié à environ 90°, avant-bras parallèle au sol. Poing vertical, pouce en haut et paume tournée vers soi, comme si on tenait une pinte : le poignet reste dans l’axe. L’autre main reste en garde.'
           : 'Bras plié à environ 90°, coude à hauteur du poing. Poing horizontal, paume vers le sol, comme si on regardait sa montre. L’autre main reste en garde.',
       },
-      texteRetour(c, 0.65, 'Le bras revient en garde par le même chemin, coude serré contre le corps.'),
+      texteRetour(c, img(T + 0.2), 'Le bras revient en garde par le même chemin, coude serré contre le corps.'),
     ],
     traces: [
       { acteur: 'pratiquant', membre: 'handL' },
@@ -108,10 +122,10 @@ export function crochet(c: Ctx): Clip {
     contacts: [touche],
     regles: [
       contactAtteint(touche, 'Le poing arrive sur le côté de la patte, avec les premières phalanges'),
-      pivotPied('pratiquant', 'L', 45, g.footL.yaw ?? 0, 0.44, 0.53, 'Pied avant pivoté sur l’avant du pied'),
-      coudeAHauteurDuPoing('pratiquant', 'L', 0.43, 0.53),
-      mainEnGarde('pratiquant', 'R', g, 0.43, 0.7, 'Main arrière en garde, près du visage'),
-      mentonRentre('pratiquant', 0.43, 0.7),
+      pivotPied('pratiquant', 'L', 45, g.footL.yaw ?? 0, T - 0.01, T + 0.06, 'Pied avant pivoté sur l’avant du pied'),
+      coudeAHauteurDuPoing('pratiquant', 'L', T - 0.01, T + 0.05),
+      mainEnGarde('pratiquant', 'R', g, T - 0.02, T + 0.2, 'Main arrière en garde, près du visage'),
+      mentonRentre('pratiquant', T - 0.02, T + 0.2),
     ],
   }
 }

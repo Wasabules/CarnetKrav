@@ -112,6 +112,11 @@ export function pivot(foot: FootPose, yaw: number, pitch: number): FootPose {
   return { pos: chevilleDepuisBalle(pointBalle(foot), yaw, pitch), yaw, pitch }
 }
 
+/** Pied posé avec l'avant du pied en (x, z) : c'est lui qui porte et sur lui qu'on pivote. */
+export function pied(x: number, z: number, yaw: number, pitch = 0): FootPose {
+  return { pos: chevilleDepuisBalle([x, 0, z], yaw, pitch), yaw, pitch }
+}
+
 const clamp01 = (h: number) => Math.min(1, Math.max(0, h))
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u
 
@@ -127,29 +132,37 @@ const trois1 = (h: number, bas: number, milieu: number, haut: number) => trois(h
 // Les trois gardes
 // ---------------------------------------------------------------------------
 
+/**
+ * Avant du pied arrière, commun aux trois gardes : passer de l'une à l'autre, c'est avancer le pied
+ * avant et pivoter sur le pied arrière, qui ne change pas de place.
+ */
+const APPUI_ARRIERE = [-0.223, -0.133] as const
+
 /** Garde passive / position neutre : debout, détendu, mains basses et ouvertes. */
 export function gardePassive(): Pose {
+  const x = -0.075
+  const z = -0.262
   return {
-    hips: { pos: [0, 1.0, 0], yaw: 0 },
+    hips: { pos: [x, 1.0, z], yaw: 0 },
     chest: { yaw: 0, pitch: 2 },
     head: { yaw: 0, pitch: 3 },
-    handL: { pos: [0.225, 0.97, 0.06], roll: -10, elbow: [0.15, 0, -1], main: 'ouverte' },
-    handR: { pos: [-0.225, 0.97, 0.06], roll: -10, elbow: [0.15, 0, -1], main: 'ouverte' },
-    footL: { pos: [0.13, 0.08, 0.01], yaw: 8 },
-    footR: { pos: [-0.13, 0.08, 0.01], yaw: -8 },
+    handL: { pos: [x + 0.24, 0.945, z + 0.05], roll: -10, elbow: [0.25, 0, -1], main: 'ouverte' },
+    handR: { pos: [x - 0.24, 0.945, z + 0.05], roll: -10, elbow: [0.25, 0, -1], main: 'ouverte' },
+    footL: pied(2 * x - APPUI_ARRIERE[0], APPUI_ARRIERE[1], 8),
+    footR: pied(APPUI_ARRIERE[0], APPUI_ARRIERE[1], -8),
   }
 }
 
-/** Garde semi-passive : petit décalage des pieds, mains ouvertes devant la poitrine. */
+/** Garde semi-passive : un pied devant, mains ouvertes devant la poitrine. */
 export function gardeSemiPassive(): Pose {
   return {
-    hips: { pos: [-0.01, 0.9, 0], yaw: -20 },
+    hips: { pos: [-0.03, 0.91, -0.03], yaw: -20 },
     chest: { yaw: -14, pitch: 5 },
     head: { yaw: 10, pitch: 4 },
-    handL: { pos: [0.14, 1.27, 0.42], roll: 79, elbow: [0.2, -1, 0.3], main: 'ouverte', poignet: 60 },
-    handR: { pos: [-0.09, 1.27, 0.36], roll: 87, elbow: [0.2, -1, 0.3], main: 'ouverte', poignet: 60 },
-    footL: { pos: [0.12, 0.08, 0.17], yaw: -10 },
-    footR: heel(-0.14, -0.15, 6, -30),
+    handL: { pos: [0.12, 1.28, 0.39], roll: 79, elbow: [0.2, -1, 0.3], main: 'ouverte', poignet: 60 },
+    handR: { pos: [-0.11, 1.28, 0.33], roll: 85, elbow: [0.2, -1, 0.3], main: 'ouverte', poignet: 60 },
+    footL: pied(0.09, 0.27, -10),
+    footR: pied(APPUI_ARRIERE[0], APPUI_ARRIERE[1], -30, 6),
   }
 }
 
@@ -165,9 +178,9 @@ export function gardeActive(hauteur: number): Pose {
     head: { yaw: 16, pitch: lerp(10, 8, h) },
     // rotation des avant-bras mesurée comme en anatomie : poing avant presque neutre, poing arrière un peu tourné
     handL: { pos: trois(h, [0.13, 1.25, 0.38], [0.12, 1.37, 0.4], [0.1, 1.48, 0.36]), roll: trois1(h, 3, 0, -5), elbow: [0.15, -1, 0.35] },
-    handR: { pos: trois(h, [-0.08, 1.25, 0.28], [-0.09, 1.37, 0.27], [-0.1, 1.5, 0.22]), roll: trois1(h, 20, 28, 37), elbow: [0.15, -1, 0.3] },
+    handR: { pos: trois(h, [-0.08, 1.25, 0.28], [-0.09, 1.37, 0.27], [-0.1, 1.5, 0.22]), roll: trois1(h, 20, 28, 37), elbow: [0.3, -1, 0.3] },
     footL: { pos: [0.12, 0.08, 0.24], yaw: -15 },
-    footR: heel(-0.15, -0.22, 10, -40),
+    footR: pied(APPUI_ARRIERE[0], APPUI_ARRIERE[1], -40, 10),
   }
 }
 

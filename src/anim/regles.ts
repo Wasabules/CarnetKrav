@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
-import { equilibre, faceAvantBras, repere, type FaceAvantBras } from './corps'
+import { bilanAppui } from './bilan'
+import { faceAvantBras, repere, type FaceAvantBras } from './corps'
 import type { Scene } from './scene'
 import { analyseContacts } from './scene'
 import { solvePose, type Joints } from './skeleton'
@@ -38,6 +39,9 @@ export interface Regle {
 }
 
 type Cote = 'L' | 'R'
+
+/** Écart admis pour un contact déclaré sans tolérance (m). */
+export const TOLERANCE_CONTACT = 0.012
 
 const acteur = (c: ContexteRegle, id: string, t = c.t) => {
   const a = c.scene(t).get(id)
@@ -112,11 +116,11 @@ export const coudeSousLePoing = (qui: string, cote: Cote, de: number, a: number)
     return { ok: e.y < w.y - 0.1 && ecart < 0.15, detail: `coude ${fmt((w.y - e.y) * 100, ' cm')} sous le poing` }
   })
 
-/** Centre de gravité au-dessus des appuis (marge en mètres, négative tolérée). */
-export const enEquilibre = (qui: string, de: number, a: number, marge = 0): Regle =>
-  regle(`equilibre-${qui}`, 'En équilibre : le centre de gravité reste au-dessus des appuis', de, a, (c) => {
-    const e = equilibre(acteur(c, qui).local)
-    return { ok: e.marge >= marge, detail: e.marge >= 0 ? `marge ${fmt(e.marge * 100, ' cm')}` : `hors appuis de ${fmt(-e.marge * 100, ' cm')}` }
+/** Le corps est porté par ses pieds : la poussée du sol tombe dans les appuis, même en mouvement. */
+export const enEquilibre = (qui: string, de: number, a: number, marge = 0.03): Regle =>
+  regle(`equilibre-${qui}`, 'En équilibre : le poids reste porté par les pieds', de, a, (c) => {
+    const b = bilanAppui(c.clip, qui, c.t, c.scene)
+    return { ok: b.dehors <= marge, detail: `poussée à ${fmt(b.dehors * 100, ' cm')} des pieds` }
   })
 
 /** Pendant le contact, le volume `volume` de l'acteur reste à distance d'un repère (ex. bâton loin de la tête). */
@@ -156,7 +160,7 @@ export const contactAtteint = (contact: Contact, texte: string): Regle => ({
   ...regle(`contact-${contact.id}`, texte, contact.t, contact.t + 0.01, (c) => {
     const info = analyseContacts(c.clip).get(contact.id)
     if (!info) return { ok: false, detail: 'contact introuvable' }
-    return { ok: info.ecart <= (contact.tolerance ?? 0.04), detail: `écart ${fmt(info.ecart * 100, ' cm')}` }
+    return { ok: info.ecart <= (contact.tolerance ?? TOLERANCE_CONTACT), detail: `écart ${fmt(info.ecart * 100, ' cm')}` }
   }),
   contact: { contact, refaire: (n) => contactAtteint(n, texte) },
 })

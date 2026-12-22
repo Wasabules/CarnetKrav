@@ -2,6 +2,7 @@ import {
   add,
   gardeActive,
   hauteurTexte,
+  pied,
   pivot,
   pose,
   poseDepart,
@@ -10,14 +11,14 @@ import {
 import { Vector3 } from 'three'
 import { mixPose } from '../sample'
 import { solvePose } from '../skeleton'
-import type { ActorTrack, HandPose, Key, Pose, Step, Variante, Variantes, Vec3 } from '../types'
+import type { ActorTrack, Appui, HandPose, Key, Pose, Step, Variante, Variantes, Vec3 } from '../types'
 
 /*
  * Outils communs aux fiches techniques : contexte (garde choisie, variantes), textes qui
  * dépendent de la garde, partenaire qui tient les pattes d'ours, petites aides de pose.
  */
 
-export { add, pivot, pose }
+export { add, pied, pivot, pose }
 
 export interface Ctx {
   cfg: GardeConfig
@@ -52,7 +53,7 @@ export function texteDepart(c: Ctx, precision = ''): Step {
       return {
         t: 0,
         titre: 'Départ en position neutre',
-        texte: `Mains basses, sans garde : le coup part sans geste préparatoire (« sans appel ») et le pied avant avance en même temps.${fin}`,
+        texte: `Mains basses, sans garde. Le corps bascule vers l’avant, le pied avant avance, et le coup part en même temps, sans geste préparatoire (« sans appel »).${fin}`,
       }
     case 'semi-passive':
       return {
@@ -80,20 +81,22 @@ export function texteRetour(c: Ctx, t: number, actif: string): Step {
 export const PARTENAIRE_Z = 1.3
 export const FACE: Vec3 = [0, 0, 1]
 
-/** Partenaire en appui, pattes d'ours relevées. `avance` = pas en avant (m). */
+/**
+ * Partenaire en appui, un pied derrière pour encaisser, pattes d'ours relevées.
+ * `avance` = distance dont il est plus près (m).
+ */
 export function porteur(o: { L?: HandPose; R?: HandPose; avance?: number } = {}): Pose {
   const a = o.avance ?? 0
   return {
-    hips: { pos: [0, 0.9, a], yaw: 0 },
-    chest: { yaw: 0, pitch: 5 },
-    head: { pitch: 6 },
+    hips: { pos: [0, 0.92, a], yaw: -8 },
+    chest: { yaw: -3, pitch: 5 },
+    head: { yaw: 3, pitch: 6 },
     handL: o.L ?? { pos: [0.15, 1.44, 0.27 + a], roll: 0, pad: FACE, elbow: [0.4, -1, 0.1] },
     handR: o.R ?? { pos: [-0.15, 1.44, 0.27 + a], roll: 0, pad: FACE, elbow: [0.4, -1, 0.1] },
-    footL: { pos: [0.15, 0.08, 0.09 + a], yaw: 8 },
-    footR: { pos: [-0.15, 0.08, -0.09 + a], yaw: -12 },
+    footL: pied(0.15, 0.25 + a, 4),
+    footR: pied(-0.17, -0.02 + a, -26, 4),
   }
 }
-
 
 export function partenaire(p: Pose, duree: number): ActorTrack {
   return {
@@ -103,14 +106,43 @@ export function partenaire(p: Pose, duree: number): ActorTrack {
     placement: { pos: [0, 0, PARTENAIRE_Z], yaw: 180 },
     keys: [
       { t: 0, pose: p },
-      { t: 0.2, pose: p },
       { t: duree, pose: p },
     ],
   }
 }
 
-export function pratiquant(keys: Key[]): ActorTrack {
-  return { id: 'pratiquant', label: 'Pratiquant', role: 'pratiquant', placement: { pos: [0, 0, 0], yaw: 0 }, keys }
+export function pratiquant(keys: Key[], appuis?: ActorTrack['appuis']): ActorTrack {
+  return { id: 'pratiquant', label: 'Pratiquant', role: 'pratiquant', placement: { pos: [0, 0, 0], yaw: 0 }, keys, appuis }
+}
+
+/**
+ * Temps de mise en route selon la garde de départ. En garde, le coup part tout de suite. Debout,
+ * pieds à la même hauteur, le corps doit d'abord basculer vers l'avant et le pied avant faire un
+ * vrai pas : on ne déplace pas 75 kg sans appui. `retard` : temps ajouté avant l'impact (s).
+ */
+export function elan(c: Ctx): { retard: number; court: number; bras: number } {
+  // `bras` : part du trajet déjà faite par la main 0,1 s avant l'impact (elle part de plus loin)
+  // `court` : à l'impact, le corps n'a pas fini d'avancer ; la cible est d'autant plus près (m)
+  switch (c.cfg.depart) {
+    case 'passive':
+      return { retard: 0.44, court: 0.075, bras: 0.62 }
+    case 'semi-passive':
+      return { retard: 0.12, court: 0.03, bras: 0.4 }
+    default:
+      return { retard: 0, court: 0, bras: 0.3 }
+  }
+}
+
+/** Arrondi à l'image (10 ms). */
+export const img = (t: number) => Math.round(t * 100) / 100
+
+/**
+ * Appuis du pied avant : il quitte sa place à `leve`, se pose à `pose`, puis suit la technique
+ * (`suite`). En garde active il est déjà en place : seule la suite compte.
+ */
+export function pasAvant(c: Ctx, leve: number, pose: number, arrivee: Appui['pied'], suite: Appui[]): Appui[] {
+  if (c.cfg.depart === 'active') return [{ t: 0, pied: c.depart.footL }, ...suite]
+  return [{ t: 0, pied: c.depart.footL }, { t: leve, pied: c.depart.footL }, { t: pose, pied: arrivee }, ...suite.filter((a) => a.t > pose)]
 }
 
 /** Couleur des trajectoires de pied (pivot du talon). */

@@ -4,14 +4,15 @@ import { Canvas } from '@react-three/fiber'
 import { CameraControls, TransformControls } from '@react-three/drei'
 import type { Mesh } from 'three'
 import { CLIP_IDS, getClip } from '../anim/clips'
+import { useClipPret } from '../anim/charger'
 import { controlerClip, type Probleme } from '../anim/controles'
-import { angles, horsLimites, repere } from '../anim/corps'
+import { angles, horsLimites } from '../anim/corps'
 import { ajouterCle, avecPose, deplacer, deplacerCle, EFFECTEURS, exporterCles, exporterPose, supprimerCle, type Effecteur } from '../anim/edition'
 import { GARDE_DEFAUT, type GardeConfig } from '../anim/gardes'
 import { samplePose } from '../anim/sample'
-import { scene, versLocal, type Scene } from '../anim/scene'
+import { scene, type Scene } from '../anim/scene'
 import { quatYXZ, solvePose } from '../anim/skeleton'
-import type { ActorTrack, Clip, Ease, FormeMain, HandPose, Pose, Vec3 } from '../anim/types'
+import type { ActorTrack, Clip, FormeMain, HandPose, Pose, Vec3 } from '../anim/types'
 import { GardeReglage } from '../components/GardeReglage'
 import { Mannequin, PALETTES } from '../three/Mannequin'
 import { Objets } from '../three/Objets'
@@ -94,17 +95,6 @@ function Position({ pos, onChange }: { pos: Vec3; onChange: (p: Vec3) => void })
   )
 }
 
-/** Cible d'un effecteur dans le repère de l'acteur (main accrochée : repère visé + décalage). */
-function cibleLocale(track: ActorTrack, pose: Pose, e: Effecteur, sc: Scene): { pos: Vec3; ancre?: Vec3 } {
-  const cible = pose[e]
-  const sur = (cible as HandPose).sur
-  if (!sur) return { pos: cible.pos }
-  const autre = sc.get(sur.acteur)
-  if (!autre) return { pos: cible.pos }
-  const a = versLocal(track, repere(autre.monde, sur.repere))
-  return { pos: [a.x + cible.pos[0], a.y + cible.pos[1], a.z + cible.pos[2]], ancre: [a.x, a.y, a.z] }
-}
-
 /** Poignée déplaçable (gizmo) sur l'effecteur choisi, dans le repère de l'acteur. */
 function Poignee({ track, pos, onMove }: { track: ActorTrack; pos: Vec3; onMove: (p: Vec3) => void }) {
   // l'objet déplacé n'existe qu'une fois monté : on le garde en état pour y accrocher le gizmo
@@ -130,14 +120,14 @@ function Poignee({ track, pos, onMove }: { track: ActorTrack; pos: Vec3; onMove:
 }
 
 /** Petits repères cliquables sur les autres effecteurs de l'acteur. */
-function Reperes({ track, pose, sc, actif, onChoix }: { track: ActorTrack; pose: Pose; sc: Scene; actif: Effecteur; onChoix: (e: Effecteur) => void }) {
+function Reperes({ track, pose, actif, onChoix }: { track: ActorTrack; pose: Pose; actif: Effecteur; onChoix: (e: Effecteur) => void }) {
   const q = useMemo(() => quatYXZ(track.placement.yaw), [track.placement.yaw])
   return (
     <group position={track.placement.pos} quaternion={q}>
       {EFFECTEURS.filter((e) => e.id !== actif).map((e) => (
         <mesh
           key={e.id}
-          position={cibleLocale(track, pose, e.id, sc).pos}
+          position={pose[e.id].pos}
           renderOrder={19}
           onClick={(ev) => {
             ev.stopPropagation()
@@ -167,6 +157,9 @@ const TYPES_PROBLEME: Record<Probleme['type'], string> = {
   collision: 'Collision',
   contact: 'Contact',
   equilibre: 'Équilibre',
+  appui: 'Appui',
+  glissement: 'Glissement',
+  portee: 'Portée',
   regle: 'Point clé',
   vitesse: 'Vitesse',
 }
@@ -186,16 +179,19 @@ function Edition({ base, initial }: { base: Clip; initial: { acteur?: string; cl
   const playback = useMemo(() => new Playback(base.duree, key.t, false), [base])
   const snap = useSyncExternalStore(playback.subscribe, playback.getSnapshot)
 
-  // à l'arrêt, pas de recul après impact : on voit exactement la pose qu'on règle
+  // Le mouvement joué est calculé à partir des clés (courbes, appuis, équilibre, contacts). À
+  // l'arrêt, on voit au choix la pose telle qu'elle est écrite, ou l'image du mouvement calculé.
+  const [calcule, setCalcule] = useState(false)
+  const stable = useDiffere(clip, 500)
+  const { clip: pret, attend } = useClipPret(stable)
   const lire = useMemo(() => {
-    let d: { t: number; recul: boolean; sc: Scene } | undefined
+    let d: { t: number; voulu: boolean; sc: Scene } | undefined
     return (t: number) => {
-      const recul = playback.playing
-      if (!d || d.t !== t || d.recul !== recul) d = { t, recul, sc: scene(clip, t, { recul }) }
+      const voulu = !pret || (!playback.playing && !calcule)
+      if (!d || d.t !== t || d.voulu !== voulu) d = { t, voulu, sc: voulu ? scene(clip, t, { voulu }) : scene(pret, t) }
       return d.sc
     }
-  }, [clip, playback])
-  const sc = lire(snap.t)
+  }, [clip, pret, playback, calcule])
 
   const choisirCle = (i: number, a = acteur) => {
     const k = clip.acteurs.find((x) => x.id === a)!.keys[i]
@@ -210,18 +206,17 @@ function Edition({ base, initial }: { base: Clip; initial: { acteur?: string; cl
   const majPart = <K extends keyof Pose>(part: K, v: Partial<NonNullable<Pose[K]>>) =>
     maj((p) => ({ ...p, [part]: { ...(p[part] ?? {}), ...v } }))
 
-  const stable = useDiffere(clip, 350)
-  const problemes = useMemo(() => controlerClip(stable, { pas: 0.02 }), [stable])
+  const problemes = useMemo(() => (pret ? controlerClip(pret, { pas: 0.02 }) : []), [pret])
   const j = useMemo(() => solvePose(pose), [pose])
   const limites = useMemo(() => horsLimites(pose, j), [pose, j])
   const ang = useMemo(() => angles(pose, j), [pose, j])
   const cote = eff.endsWith('R') ? 'R' : 'L'
-  const cible = cibleLocale(track, pose, eff, sc)
   const modifie = clip !== base
   const texte = tout ? exporterCles(track.keys) : exporterPose(pose)
 
   const main = eff === 'handL' || eff === 'handR' ? (pose[eff] as HandPose) : undefined
   const pied = eff === 'footL' || eff === 'footR' ? pose[eff] : undefined
+  const appuis = eff === 'footL' || eff === 'footR' ? track.appuis?.[eff] : undefined
 
   return (
     <div className="atelier">
@@ -234,24 +229,21 @@ function Edition({ base, initial }: { base: Clip; initial: { acteur?: string; cl
               <Mannequin key={a.id} track={a} playback={playback} scene={lire} palette={PALETTES[a.role === 'pratiquant' ? 'pratiquant' : 'partenaire']} />
             ))}
             {clip.objets && <Objets objets={clip.objets} playback={playback} scene={lire} />}
-            {!snap.playing && (
+            {!snap.playing && !calcule && (
               <>
                 <Poignee
                   key={`${acteur}-${cle}-${eff}`}
                   track={track}
-                  pos={cible.pos}
-                  onMove={(p) => {
-                    const a = cible.ancre
-                    maj((x) => deplacer(x, eff, a ? [r3(p[0] - a[0]), r3(p[1] - a[1]), r3(p[2] - a[2])] : p))
-                  }}
+                  pos={pose[eff].pos}
+                  onMove={(p) => maj((x) => deplacer(x, eff, p))}
                 />
-                <Reperes track={track} pose={pose} sc={sc} actif={eff} onChoix={setEff} />
+                <Reperes track={track} pose={pose} actif={eff} onChoix={setEff} />
               </>
             )}
             <Camera preset={cam} />
           </Canvas>
         </div>
-        <PointsCles clip={stable} t={snap.t} />
+        {pret && <PointsCles clip={pret} t={snap.t} />}
         <div className="viewer-controls">
           <div className="row">
             <button className="btn primary" onClick={() => playback.setPlaying(!snap.playing)} aria-label={snap.playing ? 'Pause' : 'Lecture'}>
@@ -279,6 +271,14 @@ function Edition({ base, initial }: { base: Clip; initial: { acteur?: string; cl
                   {CAMS[k].label}
                 </button>
               ))}
+            </div>
+            <div className="seg" role="group" aria-label="À l’arrêt, montrer">
+              <button className={!calcule ? 'on' : ''} onClick={() => setCalcule(false)} title="La pose telle qu’elle est écrite">
+                Pose écrite
+              </button>
+              <button className={calcule ? 'on' : ''} onClick={() => setCalcule(true)} title="L’image du mouvement calculé par le moteur">
+                Mouvement
+              </button>
             </div>
           </div>
         </div>
@@ -323,18 +323,6 @@ function Edition({ base, initial }: { base: Clip; initial: { acteur?: string; cl
                 style={{ width: '5.5em' }}
               />
             </label>
-            <label className="small">
-              Arrivée{' '}
-              <select
-                value={key.ease ?? 'inOut'}
-                onChange={(e) => setClip((c) => ({ ...c, acteurs: c.acteurs.map((a) => (a.id !== acteur ? a : { ...a, keys: a.keys.map((k, i) => (i === cle ? { ...k, ease: e.target.value as Ease } : k)) })) }))}
-              >
-                <option value="inOut">progressive</option>
-                <option value="out">rapide puis freinée</option>
-                <option value="in">lente puis rapide</option>
-                <option value="linear">linéaire (frappe)</option>
-              </select>
-            </label>
             <button
               className="btn"
               title="Ajoute une clé à l’instant affiché, avec la pose interpolée"
@@ -368,9 +356,9 @@ function Edition({ base, initial }: { base: Clip; initial: { acteur?: string; cl
             ))}
           </div>
           <Position pos={pose[eff].pos} onChange={(p) => maj((x) => deplacer(x, eff, p))} />
-          {main?.sur && (
+          {appuis && (
             <p className="small muted">
-              Accrochée à {main.sur.acteur} · {main.sur.repere} : la position est un décalage par rapport à ce repère.
+              Dans le mouvement, ce pied suit ses propres appuis ({appuis.map((a) => a.t.toFixed(2)).join(', ')} s), écrits dans le fichier de la technique.
             </p>
           )}
           {main && (
@@ -446,9 +434,11 @@ function Edition({ base, initial }: { base: Clip; initial: { acteur?: string; cl
         </section>
 
         <section>
-          <h3>Contrôle du clip {problemes.length === 0 ? '✓' : `(${problemes.length})`}</h3>
-          {problemes.length === 0 ? (
-            <p className="small muted">Articulations, sol, collisions, contacts, équilibre et points clés : rien à signaler.</p>
+          <h3>Contrôle du clip {attend ? '…' : problemes.length === 0 ? '✓' : `(${problemes.length})`}</h3>
+          {attend ? (
+            <p className="small muted">Calcul du mouvement…</p>
+          ) : problemes.length === 0 ? (
+            <p className="small muted">Articulations, appuis, équilibre, collisions, contacts et points clés : rien à signaler.</p>
           ) : (
             <ul className="atelier-problemes">
               {problemes.map((p, i) => (

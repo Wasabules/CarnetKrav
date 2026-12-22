@@ -31,21 +31,35 @@ export const CLIP_IDS = Object.keys(BUILDERS)
 
 const cache = new Map<string, Clip>()
 
-/** Clip construit pour une garde et des variantes données (garde par défaut si rien n'est précisé). */
-export function getClip(id: string, cfg: GardeConfig = GARDE_DEFAUT, v: Variantes = {}): Clip | undefined {
-  const build = BUILDERS[id]
-  if (!build) return undefined
+const cles = new WeakMap<Clip, string>()
+
+/** Ce qui identifie un clip : technique, garde et variantes. */
+export function cleClip(id: string, cfg: GardeConfig, v: Variantes = {}): string {
   const hauteur = Math.round(Math.min(1, Math.max(0, cfg.hauteur)) * 100) / 100
   const variantes = Object.entries(v)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([k, x]) => `${k}=${x}`)
     .join('&')
-  const key = `${id}|${cfg.depart}|${hauteur}|${variantes}`
+  return `${id}|${cfg.depart}|${hauteur}|${variantes}`
+}
+
+/** Clé d'un clip venu de `getClip` ; rien pour un clip modifié à la main (atelier). */
+export const cleDe = (clip: Clip): string | undefined => cles.get(clip)
+
+/** Clip construit pour une garde et des variantes données (garde par défaut si rien n'est précisé). */
+export function getClip(id: string, cfg: GardeConfig = GARDE_DEFAUT, v: Variantes = {}): Clip | undefined {
+  const build = BUILDERS[id]
+  if (!build) return undefined
+  const key = cleClip(id, cfg, v)
   let clip = cache.get(key)
   if (!clip) {
+    const hauteur = Math.round(Math.min(1, Math.max(0, cfg.hauteur)) * 100) / 100
     clip = build(ctx({ depart: cfg.depart, hauteur }, v))
     if (cache.size > 300) cache.clear()
     cache.set(key, clip)
+    // une variante laissée à son choix par défaut ne change rien au mouvement
+    const parDefaut = new Set((clip.variantes ?? []).map((x) => `${x.id}=${x.options[0].id}`))
+    cles.set(clip, cleClip(id, cfg, Object.fromEntries(Object.entries(v).filter(([k, x]) => !parDefaut.has(`${k}=${x}`)))))
   }
   return clip
 }

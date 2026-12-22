@@ -1,20 +1,6 @@
-import { chevilleDepuisBalle, pointBalle, solvePose } from './skeleton'
-import type { ActorTrack, Attache, Clip, Ease, FootPose, HandPose, Key, Membre, Pose, Vec3 } from './types'
-
-export function ease(kind: Ease | undefined, u: number): number {
-  switch (kind ?? 'inOut') {
-    case 'linear':
-      return u
-    case 'in':
-      return u * u * u
-    case 'out':
-      return 1 - (1 - u) ** 3
-    case 'inOut':
-      return u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2
-    case 'doux':
-      return (1 - Math.cos(Math.PI * u)) / 2
-  }
-}
+import { courbe } from './courbes'
+import { chevilleDepuisBalle, FERMETURE, pointBalle, solvePose } from './skeleton'
+import type { Appui, Clip, FootPose, HandPose, Key, Membre, Pose, Vec3 } from './types'
 
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u
 const lerpN = (a: number | undefined, b: number | undefined, u: number) => lerp(a ?? 0, b ?? 0, u)
@@ -26,32 +12,22 @@ const lerpV = (a: Vec3, b: Vec3, u: number): Vec3 => [
 
 const DEFAULT_ELBOW: Vec3 = [0.25, -1, 0.2]
 
-const memeAttache = (a?: Attache, b?: Attache) => a?.acteur === b?.acteur && a?.repere === b?.repere
-
-/**
- * Deux cibles accrochées à des repères différents ne s'interpolent pas ici : la scène
- * (scene.ts) les convertit d'abord en positions, puis interpole.
- */
 function lerpHand(a: HandPose, b: HandPose, u: number): HandPose {
   const m: HandPose = {
     pos: lerpV(a.pos, b.pos, u),
     roll: lerpN(a.roll, b.roll, u),
     elbow: lerpV(a.elbow ?? DEFAULT_ELBOW, b.elbow ?? DEFAULT_ELBOW, u),
-    rotation: a.rotation !== undefined && b.rotation !== undefined ? lerp(a.rotation, b.rotation, u) : undefined,
     pad: a.pad && b.pad ? lerpV(a.pad, b.pad, u) : u < 0.5 ? a.pad : b.pad,
     main: u < 0.5 ? a.main : b.main,
     poignet: lerpN(a.poignet, b.poignet, u),
     inclinaison: lerpN(a.inclinaison, b.inclinaison, u),
+    fermeture: lerp(a.fermeture ?? FERMETURE[a.main ?? 'poing'], b.fermeture ?? FERMETURE[b.main ?? 'poing'], u),
   }
   if (a.epaule || b.epaule)
     m.epaule = {
       hausse: lerpN(a.epaule?.hausse, b.epaule?.hausse, u),
       avance: lerpN(a.epaule?.avance, b.epaule?.avance, u),
     }
-  if (a.sur || b.sur) {
-    if (memeAttache(a.sur, b.sur)) m.sur = a.sur
-    else return u < 0.5 ? a : b
-  }
   return m
 }
 
@@ -62,13 +38,14 @@ function lerpHand(a: HandPose, b: HandPose, u: number): HandPose {
 function lerpFoot(a: FootPose, b: FootPose, u: number): FootPose {
   const yaw = lerpN(a.yaw, b.yaw, u)
   const pitch = lerpN(a.pitch, b.pitch, u)
-  if (u <= 0) return { pos: a.pos, yaw, pitch }
-  if (u >= 1) return { pos: b.pos, yaw, pitch }
+  const genou = a.genou && b.genou ? lerpV(a.genou, b.genou, u) : u < 0.5 ? a.genou : b.genou
+  if (u <= 0) return { pos: a.pos, yaw, pitch, genou }
+  if (u >= 1) return { pos: b.pos, yaw, pitch, genou }
   const balle = lerpV(pointBalle(a), pointBalle(b), u)
-  return { pos: chevilleDepuisBalle(balle, yaw, pitch), yaw, pitch }
+  return { pos: chevilleDepuisBalle(balle, yaw, pitch), yaw, pitch, genou }
 }
 
-/** Interpolation entre deux poses (u entre 0 et 1, déjà « easé »). */
+/** Mélange de deux poses (u entre 0 et 1). */
 export function mixPose(a: Pose, b: Pose, u: number): Pose {
   return {
     hips: {
@@ -115,19 +92,6 @@ export function chaine(a: Pose, b: Pose, u: { pieds: number; bassin: number; bus
   }
 }
 
-/** Les deux clés qui encadrent `t` et l'avancement (déjà « easé ») entre elles. */
-export function segment(keys: Key[], t: number): { a: Pose; b: Pose; u: number } {
-  if (keys.length === 0) throw new Error('Piste sans clé')
-  if (t <= keys[0].t) return { a: keys[0].pose, b: keys[0].pose, u: 0 }
-  const last = keys[keys.length - 1]
-  if (t >= last.t) return { a: last.pose, b: last.pose, u: 0 }
-  let i = 1
-  while (keys[i].t < t) i++
-  const k0 = keys[i - 1]
-  const k1 = keys[i]
-  return { a: k0.pose, b: k1.pose, u: ease(k1.ease, (t - k0.t) / (k1.t - k0.t)) }
-}
-
 /** Place réelle des coudes dans une pose clé, une fois l'épaule prise en compte (calculée une fois par pose). */
 const coudesDejaCalcules = new WeakMap<Pose, { L: Vec3; R: Vec3 }>()
 export function coudesResolus(p: Pose): { L: Vec3; R: Vec3 } {
@@ -141,26 +105,11 @@ export function coudesResolus(p: Pose): { L: Vec3; R: Vec3 } {
 }
 
 /**
- * Interpolation de deux poses où le coude va de sa place réelle à la clé a à sa place réelle à
- * la clé b. Mélanger les indications de l'auteur, elles, peut traverser l'axe du bras (le coude
- * bascule d'un coup) ou une place que l'épaule refuse. Une rotation du bras donnée aux deux clés
- * est interpolée telle quelle.
- */
-export function mixPoseAnatomique(a: Pose, b: Pose, u: number): Pose {
-  const m = mixPose(a, b, u)
-  const ca = coudesResolus(a)
-  const cb = coudesResolus(b)
-  m.handL = { ...m.handL, elbow: tourner(ca.L, cb.L, u) }
-  m.handR = { ...m.handR, elbow: tourner(ca.R, cb.R, u) }
-  return m
-}
-
-/**
  * Direction du coude entre deux clés. Mélange simple tant que les deux directions sont proches ;
  * quand elles sont presque opposées (d'« en haut » à « en bas »), le mélange passerait par zéro
  * et le coude sauterait : on tourne alors sur l'arc, par l'extérieur du bras.
  */
-function tourner(a: Vec3, b: Vec3, u: number): Vec3 {
+export function tourner(a: Vec3, b: Vec3, u: number): Vec3 {
   const na = Math.hypot(...a) || 1
   const nb = Math.hypot(...b) || 1
   const va: Vec3 = [a[0] / na, a[1] / na, a[2] / na]
@@ -184,9 +133,27 @@ function tourner(a: Vec3, b: Vec3, u: number): Vec3 {
   return [va[0] * s0 + vb[0] * s1, va[1] * s0 + vb[1] * s1, va[2] * s0 + vb[2] * s1]
 }
 
+/**
+ * Pose voulue à l'instant `t` : l'intention de l'auteur, avant le calcul du mouvement (appuis,
+ * équilibre, contacts : voir mouvement.ts). Sert à l'atelier et à la construction des clips.
+ */
 export function samplePose(keys: Key[], t: number): Pose {
-  const { a, b, u } = segment(keys, t)
-  return u === 0 ? a : mixPoseAnatomique(a, b, u)
+  if (keys.length === 0) throw new Error('Piste sans clé')
+  if (t <= keys[0].t) return keys[0].pose
+  const last = keys[keys.length - 1]
+  if (t >= last.t) return last.pose
+  let i = 1
+  while (keys[i].t < t) i++
+  const a = keys[i - 1]
+  const b = keys[i]
+  if (b.t === t) return b.pose
+  const u = courbe([a.t, b.t], [0, 1])(t)
+  const m = mixPose(a.pose, b.pose, u)
+  const ca = coudesResolus(a.pose)
+  const cb = coudesResolus(b.pose)
+  m.handL = { ...m.handL, elbow: tourner(ca.L, cb.L, u) }
+  m.handR = { ...m.handR, elbow: tourner(ca.R, cb.R, u) }
+  return m
 }
 
 // ---------------------------------------------------------------------------
@@ -208,11 +175,10 @@ function mirrorHand(h: HandPose): HandPose {
     ...h,
     pos: mx(h.pos),
     pad: h.pad ? mx(h.pad) : undefined,
-    sur: h.sur ? { ...h.sur, repere: autreCote(h.sur.repere) } : undefined,
   }
 }
 function mirrorFoot(f: FootPose): FootPose {
-  return { ...f, pos: mx(f.pos), yaw: neg(f.yaw) }
+  return { ...f, pos: mx(f.pos), yaw: neg(f.yaw), genou: f.genou && mx(f.genou) }
 }
 
 export function mirrorPose(p: Pose): Pose {
@@ -227,6 +193,8 @@ export function mirrorPose(p: Pose): Pose {
   }
 }
 
+const mirrorAppuis = (a: Appui[] | undefined) => a?.map((x) => ({ ...x, pied: mirrorFoot(x.pied) }))
+
 const SWAP: Record<Membre, Membre> = { handL: 'handR', handR: 'handL', footL: 'footR', footR: 'footL' }
 const COTE = { L: 'R', R: 'L' } as const
 
@@ -235,12 +203,13 @@ const COTE = { L: 'R', R: 'L' } as const
  * d'origine : elles donnent le même résultat par symétrie.
  */
 export function mirrorClip(c: Clip): Clip {
-  return {
+  const m: Clip = {
     ...c,
     acteurs: c.acteurs.map((a) => ({
       ...a,
       placement: { pos: mx(a.placement.pos), yaw: -a.placement.yaw },
       keys: a.keys.map((k) => ({ ...k, pose: mirrorPose(k.pose) })),
+      appuis: a.appuis ? { footL: mirrorAppuis(a.appuis.footR), footR: mirrorAppuis(a.appuis.footL) } : undefined,
     })),
     traces: c.traces?.map((tr) => (tr.membre === 'objet' ? tr : { ...tr, membre: SWAP[tr.membre] })),
     objets: c.objets?.map((o) => ({ ...o, porteurs: o.porteurs.map((p) => ({ ...p, main: COTE[p.main] })) })),
@@ -248,73 +217,17 @@ export function mirrorClip(c: Clip): Clip {
       ...ct,
       de: { ...ct.de, surface: autreCote(ct.de.surface) },
       sur: { ...ct.sur, repere: autreCote(ct.sur.repere) },
-      recul: ct.recul ? { ...ct.recul, membre: SWAP[ct.recul.membre] as 'handL' | 'handR' } : undefined,
+      recul: ct.recul ? { ...ct.recul, membre: ct.recul.membre === 'handL' ? 'handR' : ct.recul.membre === 'handR' ? 'handL' : ct.recul.membre } : undefined,
     })),
   }
+  originaux.set(m, c)
+  return m
 }
 
-// ---------------------------------------------------------------------------
-// Enchaînements : mise bout à bout de plusieurs clips
+const originaux = new WeakMap<Clip, Clip>()
 
-// ---------------------------------------------------------------------------
-
-/**
- * Concatène des clips qui commencent et finissent dans la même position (la garde).
- * `couper` retire, à la fin de chaque partie sauf la dernière, ce temps de repos
- * pour que l'enchaînement soit fluide.
- */
-export function sequence(id: string, titre: string, parts: Clip[], couper = 0): Clip {
-  const acteurs = new Map<string, ActorTrack>()
-  const etapes: Clip['etapes'] = []
-  const traces = new Map<string, NonNullable<Clip['traces']>[number]>()
-  const contacts: NonNullable<Clip['contacts']> = []
-  const regles: NonNullable<Clip['regles']> = []
-  let offset = 0
-  parts.forEach((part, idx) => {
-    const isLast = idx === parts.length - 1
-    const dur = isLast ? part.duree : part.duree - couper
-    for (const a of part.acteurs) {
-      const kept = a.keys.filter((k) => k.t <= dur + 1e-9)
-      // Maintient la dernière pose jusqu'à la fin de la partie (sinon la transition
-      // vers la partie suivante s'étalerait sur toute la partie courante).
-      if (kept[kept.length - 1].t < dur - 1e-9) kept.push({ t: dur, pose: samplePose(a.keys, dur) })
-      const keys = kept.map((k) => ({ ...k, t: k.t + offset }))
-      const existing = acteurs.get(a.id)
-      if (!existing) acteurs.set(a.id, { ...a, keys })
-      else existing.keys.push(...keys.filter((k) => k.t > existing.keys[existing.keys.length - 1].t + 1e-6))
-    }
-    for (const s of part.etapes) {
-      if (s.t <= dur + 1e-9 && !(idx > 0 && s.t === 0)) etapes.push({ ...s, t: s.t + offset })
-    }
-    for (const tr of part.traces ?? []) traces.set(`${tr.acteur}:${tr.membre}:${tr.objet ?? ''}`, tr)
-    const renommes = new Map<string, NonNullable<Clip['contacts']>[number]>()
-    for (const ct of part.contacts ?? [])
-      if (ct.t <= dur + 1e-9) {
-        const n = { ...ct, id: `${idx}-${ct.id}`, t: ct.t + offset, jusqua: ct.jusqua === undefined ? undefined : ct.jusqua + offset }
-        renommes.set(ct.id, n)
-        contacts.push(n)
-      }
-    // les règles ne dépendent que de l'instant courant : il suffit de décaler leur fenêtre,
-    // sauf celles liées à un contact, reconstruites pour le contact renommé
-    for (const r of part.regles ?? []) {
-      if (r.de > dur + 1e-9) continue
-      const lie = r.contact && renommes.get(r.contact.contact.id)
-      if (lie) regles.push({ ...r.contact!.refaire(lie), id: `${idx}-${r.id}` })
-      else if (!r.contact) regles.push({ ...r, id: `${idx}-${r.id}`, de: r.de + offset, a: Math.min(r.a, dur) + offset })
-    }
-    offset += dur
-  })
-  return {
-    id,
-    titre,
-    duree: offset,
-    acteurs: [...acteurs.values()],
-    etapes,
-    traces: [...traces.values()],
-    contacts,
-    regles,
-  }
-}
+/** Clip droitier dont celui-ci est l'image miroir. */
+export const originalDe = (c: Clip): Clip | undefined => originaux.get(c)
 
 /** Étape courante pour le mode pas à pas. */
 export function currentStep(clip: Clip, t: number) {

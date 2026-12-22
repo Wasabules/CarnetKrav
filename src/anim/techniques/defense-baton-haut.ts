@@ -1,234 +1,270 @@
 import { Vector3 } from 'three'
-import { RAYON, repere, surface } from '../corps'
 import { distanceSegments } from '../collisions'
-import { orienterObjet, etatObjet } from '../objets'
-import { atteindre, faceVers, orienterObjetAuxCles, presenterFaces, rollPourFace } from '../poser'
-import { contactAtteint, distancePointSegment, mentonRentre, regle, resteLoin } from '../regles'
-import type { Clip, Contact, Objet, Pose } from '../types'
-import { heel } from '../gardes'
+import { RAYON, repere, surface } from '../corps'
+import { orienterObjet } from '../objets'
+import { contactAtteint, distancePointSegment, mentonRentre, regle } from '../regles'
 import { mixPose } from '../sample'
-import { pose, POING, type Ctx } from './outils'
+import type { Clip, Contact, Pose, Vec3 } from '../types'
+import { pied, pivot, pose, POING, type Ctx } from './outils'
+import { attaquantPret, BATON, batonLoinDeLaTete, ID_BATON, onRentre, PIEDS_ATTAQUANT, pisteAttaquant, surprise } from './outils-baton'
 
 /*
  * Défense contre un coup de bâton par le haut (vers le dessus de la tête).
  *
  * Telle qu'elle est enseignée dans le club de l'utilisateur (à faire valider) : on rentre dans
  * l'attaquant, le bras gauche tendu vers le haut À L'INTÉRIEUR du bras armé, main ouverte, paume
- * vers l'intérieur, comme pour cisailler, coude remonté ; la tête collée au bras levé (l'oreille
- * contre le bras) ; en même temps coup de coude droit en rentrant. Le bâton glisse le long du bras,
- * vers l'extérieur. Puis le bras gauche enroule le bras armé et le serre sous l'aisselle ; puis
- * on frappe : genou dans les parties, puis à la tête.
+ * vers l'intérieur, comme pour cisailler ; la tête collée au bras levé (l'oreille contre le bras) ;
+ * en même temps, coup de coude droit en rentrant, hanche engagée. Le bâton glisse vers l'extérieur.
+ * Puis le bras gauche enroule le bras armé et le serre sous l'aisselle ; puis on frappe : genou
+ * dans les parties, puis à la tête.
+ *
+ * L'attaquant avance d'un pas en frappant (à faire valider).
  */
 
-const ATTAQUANT_Z = 1.5
-const ID_BATON = 'baton'
-
-/** Attaquant : bâton dans la main droite, repère de l'attaquant (il regarde vers le défenseur). */
-function attaquant(): Clip['acteurs'][number]['keys'] {
-  const base: Pose = {
-    hips: { pos: [0, 0.9, 0], yaw: -10 },
-    chest: { yaw: -10, pitch: 4 },
-    head: { yaw: 10, pitch: 6 },
-    handL: { pos: [0.24, 1.3, 0.42], roll: 20, elbow: [0.3, -1, 0], main: 'ouverte' },
-    handR: { pos: [-0.24, 1.0, 0.12], elbow: [0.4, -1, 0], ...POING },
-    footL: { pos: [0.14, 0.08, 0.16], yaw: 5 },
-    footR: { pos: [-0.14, 0.08, -0.14], yaw: -25 },
-  }
-  const repos = orienterObjet(base, 'handR', [0, -0.3, 1])
-  // armé : bâton levé au-dessus de la tête, pointe en arrière, buste un peu en arrière
-  const arme = orienterObjet(
-    pose(base, {
-      hips: { pos: [0.02, 0.9, -0.02], yaw: -15 },
-      chest: { yaw: -15, pitch: -6 },
-      head: { yaw: 12, pitch: 2 },
-      handR: { pos: [-0.2, 1.9, 0.02], elbow: [0.7, 0.2, 0.3], ...POING },
-    }),
-    'handR',
-    [0.1, 0.3, -1],
-  )
-  // le coup descend : pas du pied gauche, la main arrive au-dessus de nous, bâton encore dressé ;
-  // le bras armé passe à l'extérieur du bras levé du défenseur
-  const frappe = orienterObjet(
-    pose(base, {
-      hips: { pos: [0.02, 0.88, 0.24], yaw: 0 },
-      chest: { yaw: 5, pitch: 8 },
-      head: { yaw: 0, pitch: 4 },
-      handL: { pos: [0.3, 1.1, 0.44], roll: 20, elbow: [0.3, -1, 0], main: 'ouverte' },
-      handR: { pos: [-0.27, 1.86, 0.56], elbow: [0.8, 0, 0.4], ...POING },
-      footL: { pos: [0.34, 0.08, 0.46], yaw: 5 },
-    }),
-    'handR',
-    [-0.1, 1, 0],
-  )
-  // le bras armé glisse sur le bras levé, à l'extérieur : la main descend le long de l'épaule
-  const glisse = orienterObjet(
-    pose(frappe, {
-      hips: { pos: [0.02, 0.87, 0.24], yaw: 2 },
-      chest: { yaw: 8, pitch: 8 },
-      handR: { pos: [-0.44, 1.48, 0.72], elbow: [0.9, -0.3, 0.3], ...POING },
-    }),
-    'handR',
-    [-0.6, 0, 0.8],
-  )
-  // la main armée passe derrière l'épaule du défenseur, sous son bras qui vient par-dessus
-  const tire = orienterObjet(
-    pose(glisse, {
-      hips: { pos: [0.02, 0.86, 0.28], yaw: 6 },
-      chest: { yaw: 12, pitch: 16 },
-      handR: { pos: [-0.37, 1.25, 0.86], elbow: [0.6, -1, 0.2], ...POING },
-    }),
-    'handR',
-    [-0.5, -0.8, 0.3],
-  )
-  // bras serré sous l'aisselle du défenseur : la main armée suit son corps, l'attaquant est tiré en avant
-  const serre: Pose = pose(tire, {
-    hips: { pos: [0.02, 0.86, 0.31], yaw: 8 },
-    chest: { yaw: 14, pitch: 18 },
-    head: { yaw: -5, pitch: 12 },
-    handR: { pos: [-0.07, -0.02, 0.12], sur: { acteur: 'pratiquant', repere: 'aisselleL' }, elbow: [0.4, -1, 0.2], ...POING },
-    // la main libre se replie contre le ventre : elle ne gêne pas les coups
-    handL: { pos: [0.26, 1.04, 0.4], roll: 20, elbow: [0.3, -1, 0], main: 'ouverte' },
-    // tiré en avant, il ramène le pied arrière pour ne pas tomber
-    footR: { pos: [-0.14, 0.08, -0.02], yaw: -20 },
-  })
-  // genou dans les parties : il se plie en avant, les hanches reculent
-  const plie = pose(serre, { handR: { pos: [-0.07, -0.02, 0.07] }, hips: { pos: [0.02, 0.84, 0.22], yaw: 8 }, chest: { yaw: 14, pitch: 26 }, head: { yaw: -5, pitch: 18 } })
-  // coup à la tête : la tête part sur le côté
-  const tete = pose(plie, { chest: { yaw: 14, pitch: 24 }, head: { yaw: 18, pitch: 12, roll: 10 } })
-  return [
-    { t: 0, pose: repos },
-    { t: 0.12, pose: repos },
-    { t: 0.34, pose: arme, ease: 'doux' },
-    { t: 0.54, pose: frappe, ease: 'linear' },
-    { t: 0.64, pose: glisse, ease: 'doux' },
-    { t: 0.76, pose: tire, ease: 'doux' },
-    { t: 0.9, pose: serre, ease: 'doux' },
-    { t: 1.08, pose: serre },
-    { t: 1.18, pose: plie, ease: 'out' },
-    { t: 1.42, pose: plie },
-    { t: 1.52, pose: tete, ease: 'out' },
-    { t: 1.85, pose: tete },
-  ]
-}
+const ATTAQUANT_Z = 1.45
 
 export function defenseBatonHaut(c: Ctx): Clip {
   const d = c.depart
-  // on rentre : bras gauche tendu vers le haut, main ouverte ; tête collée au bras ; coude droit en avant
-  const entreeSansPaume: Pose = {
-    hips: { pos: [0.04, 0.83, 0.74], yaw: 8 },
-    chest: { yaw: 12, pitch: 10 },
-    head: { yaw: -8, pitch: 12, roll: -12 },
-    handL: { pos: [0.134, 1.828, 0.99], elbow: [-0.2, 0.5, 0.6], main: 'ouverte' },
-    // coude droit remontant sous le menton de l'attaquant, la main près de la tempe
-    handR: { pos: [-0.05, 1.68, 0.97], roll: 0, elbow: [0, -0.2, 1], ...POING },
-    footL: { pos: [0.2, 0.08, 0.94], yaw: 8 },
-    footR: heel(-0.12, 0.48, 22, -10),
-  }
-  // paume vers l'intérieur (vers la tête) : c'est la face de la paume qui regarde le milieu du corps
-  const entree: Pose = { ...entreeSansPaume, handL: { ...entreeSansPaume.handL, roll: rollPourFace(entreeSansPaume, 'L', new Vector3(-1, 0, 0)) } }
-  // en chemin, la main gauche monte par l'extérieur du visage (depuis une garde basse, elle le
-  // traverserait). Trois segments : accélération (0,14 → 0,30), vitesse constante (→ 0,44),
-  // freinage (→ 0,54), avec la même vitesse aux deux clés intermédiaires.
-  const v = 1 / (0.16 / 3 + 0.14 + 0.1 / 3)
-  const enChemin = (f: number): Pose => {
-    const mi = mixPose(d, entree, f)
-    return { ...mi, handL: { ...mi.handL, pos: [mi.handL.pos[0] + 0.12, mi.handL.pos[1], mi.handL.pos[2]], elbow: [1, 0.2, 0] } }
-  }
-  const monte1 = enChemin((v * 0.16) / 3)
-  const monte2 = enChemin((v * 0.16) / 3 + v * 0.14)
-  // après le coude, le poing droit redescend devant la poitrine
-  const garde: Pose = pose(entree, { handR: { pos: [-0.02, 1.26, 0.95], roll: 0, elbow: [0, -1, 0], ...POING } })
-  // le bras gauche passe par-dessus le bras armé : le coude sort vers l'extérieur…
-  const passe: Pose = pose(garde, {
-    head: { yaw: 8, pitch: 12, roll: -4 },
-    handL: { pos: [0.32, 1.74, 1.0], elbow: [1, 0.2, -0.2], main: 'ouverte' },
+  const { pres, reaction } = surprise(c)
+  const Z = ATTAQUANT_Z - pres
+  // instants : le bras levé et le coude portent ensemble ; bras serré ; genou ; poing ; fin
+  const E = 1.14
+  const S = 1.9
+  const G = 2.45
+  const P = 3.2
+  const FIN = 3.8
+
+  // --- Attaquant (son repère : il regarde vers nous) --------------------------------------------
+  const pret = attaquantPret()
+  // armé : bâton au-dessus de la tête, pointe en arrière, poids sur le pied arrière
+  const arme = orienterObjet(
+    pose(pret, {
+      hips: { pos: [-0.02, 0.92, -0.03], yaw: -22 },
+      chest: { yaw: -24, pitch: -7 },
+      head: { yaw: 20, pitch: 4 },
+      handL: { pos: [0.2, 1.3, 0.4] },
+      handR: { pos: [-0.3, 1.84, 0.06], elbow: [0.8, 0.3, 0.5], ...POING },
+    }),
+    'handR',
+    [0.1, 0.5, -1],
+  )
+  // il avance et abat le bâton ; son bras armé passe à l'extérieur de notre bras levé
+  const avance: FootA = pied(0.24, 0.6, 2)
+  const frappe = orienterObjet(
+    pose(pret, {
+      hips: { pos: [0.02, 0.87, 0.38], yaw: 2, pitch: 8 },
+      chest: { yaw: 8, pitch: 12 },
+      head: { yaw: -4, pitch: 2 },
+      handL: { pos: [0.29, 1.12, 0.6] },
+      handR: { pos: [-0.37, 1.76, 0.86], elbow: [0.9, -0.1, 0.4], ...POING },
+      footL: avance,
+    }),
+    'handR',
+    [-0.5, 1, 0.1],
+  )
+  // le bras glisse sur le nôtre et tombe à l'extérieur, le long de l'épaule
+  const glisse = orienterObjet(
+    pose(frappe, {
+      hips: { pos: [0.02, 0.86, 0.32], yaw: 6, pitch: 11 },
+      chest: { yaw: 12, pitch: -2 },
+      head: { yaw: -6, pitch: -4 },
+      handR: { pos: [-0.52, 1.5, 0.84], elbow: [0.9, -0.4, 0.2], ...POING },
+    }),
+    'handR',
+    [-0.7, 0.2, 0.7],
+  )
+  // (même prise de poignet qu'avant et après : le bâton suit le bras, il ne se retourne pas)
+  const tire = pose(glisse, {
+    hips: { pos: [0.02, 0.85, 0.31], yaw: 12 },
+    chest: { yaw: 15, pitch: 10 },
+    handL: { pos: [0.27, 1.06, 0.62] },
+    handR: { pos: [-0.4, 1.24, 0.93], elbow: [0.7, -1, 0], inclinaison: -27, ...POING },
   })
-  // …l'avant-bras redescend à l'extérieur du bras armé…
-  const dessus: Pose = pose(passe, {
-    head: { yaw: 6, pitch: 12, roll: 0 },
-    handL: { pos: [0.52, 1.24, 0.9], roll: 0, elbow: [1, 0.3, -0.3], main: 'ouverte' },
+  // bras serré sous notre aisselle : il est tiré vers l'avant et ramène le pied arrière
+  const serre = orienterObjet(
+    pose(tire, {
+      hips: { pos: [0.02, 0.86, 0.31], yaw: 18 },
+      chest: { yaw: 17, pitch: 13 },
+      head: { yaw: -8, pitch: 2 },
+      handL: { pos: [0.27, 1.0, 0.6] },
+      handR: { pos: [-0.24, 1.23, 1.05], elbow: [0.5, -1, 0], ...POING },
+      footR: pied(-0.21, 0.0, -24, 10),
+    }),
+    'handR',
+    [-0.5, -0.8, 0.2],
+  )
+  // genou dans les parties : il se plie, le bassin recule
+  const plie = pose(serre, { hips: { pos: [0.02, 0.84, 0.22], yaw: 18 }, chest: { yaw: 16, pitch: 25 }, head: { yaw: -8, pitch: -4 } })
+  const attaquant = pisteAttaquant(
+    Z,
+    [
+      { t: 0, pose: pret },
+      { t: 0.2, pose: pret },
+      { t: 0.68, pose: arme },
+      { t: 0.76, pose: arme },
+      { t: E, pose: frappe },
+      { t: E + 0.16, pose: glisse },
+      { t: E + 0.48, pose: tire },
+      { t: S, pose: serre },
+      { t: G, pose: serre },
+      { t: G + 0.18, pose: plie },
+      { t: FIN, pose: plie },
+    ],
+    {
+      footL: [
+        { t: 0, pied: PIEDS_ATTAQUANT.gauche },
+        { t: 0.64, pied: PIEDS_ATTAQUANT.gauche },
+        { t: 1.02, pied: avance },
+        { t: FIN, pied: avance },
+      ],
+      footR: [
+        { t: 0, pied: PIEDS_ATTAQUANT.droit },
+        { t: 0.7, pied: PIEDS_ATTAQUANT.droit },
+        { t: E, pied: pivot(PIEDS_ATTAQUANT.droit, -8, 26) },
+        { t: E + 0.1, pied: pivot(PIEDS_ATTAQUANT.droit, -8, 26) },
+        { t: E + 0.44, pied: serre.footR },
+        { t: FIN, pied: serre.footR },
+      ],
+    },
+  )
+
+  // --- Défenseur --------------------------------------------------------------------------------
+  const en = (x: number, y: number, z: number): Vec3 => [x, y, z - pres]
+  const devant = pied(0.21, 0.78 - pres, 8)
+  const derriere = pied(-0.13, 0.24 - pres, -4, 16)
+  // on rentre : bras gauche tendu vers le haut, oreille collée au bras, coude droit au menton
+  const entree: Pose = {
+    hips: { pos: en(0.03, 0.84, 0.5), yaw: 18, pitch: 20 },
+    chest: { yaw: 34, pitch: 9, roll: -3 },
+    head: { yaw: -26, pitch: 10, roll: -6 },
+    handL: { pos: en(0.24, 1.89, 0.75), roll: -25, elbow: [0.6, 0.2, 1], main: 'ouverte' },
+    handR: { pos: en(0.11, 1.39, 0.7), roll: 40, elbow: [0.1, 0.35, 1], ...POING },
+    footL: devant,
+    footR: derriere,
+  }
+  // en montant, la main gauche passe devant l'épaule puis à l'extérieur du visage
+  const monte = pose(d, {
+    hips: { pos: en(0.0, 0.86, 0.26), yaw: 0 },
+    chest: { yaw: 8, pitch: 9 },
+    head: { yaw: -6, pitch: 10, roll: -6 },
+    handL: { pos: en(0.24, 1.58, 0.62), roll: 0, elbow: [0.6, -0.4, 1], main: 'ouverte' },
+    handR: { pos: en(-0.06, 1.38, 0.6), roll: 30, elbow: [0.2, -0.4, 1], ...POING },
+  })
+  // le bras gauche est tendu un peu avant que le coude n'arrive : c'est lui qui protège
+  const tend = pose(mixPose(monte, entree, 0.7), { handL: { pos: en(0.24, 1.88, 0.69), roll: -25, elbow: [0.6, 0.2, 1], main: 'ouverte' } })
+  // après le coude, le poing droit revient en garde devant le visage
+  const garde = pose(entree, {
+    hips: { pos: en(0.03, 0.85, 0.52), yaw: 14 },
+    chest: { yaw: 22, pitch: 9 },
+    head: { yaw: -16, pitch: 12, roll: -9 },
+    handR: { pos: en(-0.24, 1.46, 0.83), roll: 24, elbow: [0.9, -0.5, 0.2], ...POING },
+  })
+  // …en passant devant notre menton, entre les deux têtes
+  const revient = pose(mixPose(entree, garde, 0.45), { handR: { pos: en(-0.04, 1.49, 0.82), roll: 30, elbow: [0.95, 0, 0.2], ...POING } })
+  // le bras gauche s'ouvre par-dessus le bras armé…
+  const passe = pose(garde, {
+    chest: { yaw: 14, pitch: 9 },
+    head: { yaw: -6, pitch: 13, roll: -6 },
+    handR: { pos: en(-0.25, 1.43, 0.78), roll: 20, elbow: [0.35, -1, 0.1], ...POING },
+    handL: { pos: en(0.36, 1.76, 0.86), roll: 10, elbow: [1, 0.2, 0], main: 'ouverte' },
+  })
+  // …redescend de l'autre côté…
+  const dessus = pose(passe, {
+    chest: { yaw: 14, pitch: 9 },
+    head: { yaw: -4, pitch: 13, roll: -2 },
+    handL: { pos: en(0.56, 1.34, 0.86), roll: 0, elbow: [1, 0.1, -0.2], main: 'ouverte' },
   })
   // …et remonte dessous : le bras armé est serré sous l'aisselle
-  const enroule: Pose = pose(entree, {
-    hips: { pos: [0.04, 0.83, 0.72], yaw: 12 },
-    chest: { yaw: 16, pitch: 8 },
-    head: { yaw: 0, pitch: 14, roll: 0 },
-    handL: { pos: [0.2, 1.12, 0.98], roll: -60, elbow: [1, -1, -0.2], main: 'ouverte' },
-    handR: { pos: [-0.14, 1.24, 0.9], roll: 0, elbow: [0.3, -1, 0], ...POING },
+  const enroule = pose(garde, {
+    hips: { pos: en(0.02, 0.85, 0.54), yaw: 12 },
+    chest: { yaw: 18, pitch: 8, roll: 0 },
+    head: { yaw: -8, pitch: 13, roll: 0 },
+    handL: { pos: en(0.06, 1.14, 0.84), roll: -40, elbow: [1, -0.8, -0.2], main: 'saisie' },
+    handR: { pos: en(-0.26, 1.43, 0.78), roll: 20, elbow: [0.3, -1, 0], ...POING },
   })
-  // genou droit dans les parties : la hanche pousse, la cuisse monte, le tibia pend sous le genou
-  const genou: Pose = pose(enroule, {
-    hips: { pos: [0.04, 0.85, 0.72], yaw: 8, pitch: -4 },
-    chest: { yaw: 12, pitch: 0 },
-    footR: { pos: [0.06, 0.4, 0.82], yaw: 10, pitch: 40 },
+  // genou droit dans les parties : la hanche pousse vers l'avant, le tibia pend sous le genou
+  const genou = pose(enroule, {
+    hips: { pos: en(0.13, 0.89, 0.59), yaw: 4, pitch: -8 },
+    chest: { yaw: 16, pitch: 2 },
+    handR: { pos: en(-0.24, 1.44, 0.76) },
   })
-  // coup de poing droit à la tête, bras armé toujours serré
-  const poing: Pose = pose(enroule, {
-    hips: { pos: [0.04, 0.83, 0.72], yaw: 14 },
-    chest: { yaw: 20, pitch: 10 },
-    handR: { pos: [0.02, 1.36, 1.14], roll: 60, elbow: [0.4, -0.6, 0], ...POING },
-    footR: heel(-0.12, 0.5, 30, 15),
+  // le poing droit recule un peu pour avoir de l'élan…
+  const armeR = pose(enroule, {
+    chest: { yaw: 8, pitch: 9 },
+    head: { yaw: 0, pitch: 13 },
+    handR: { pos: en(-0.34, 1.28, 0.66), roll: 30, elbow: [0.5, -0.6, -0.8], ...POING },
+  })
+  // …et part à la tête, le bras armé toujours serré
+  const poing = pose(enroule, {
+    hips: { pos: en(0.03, 0.85, 0.55), yaw: 26 },
+    chest: { yaw: 34, pitch: 10 },
+    head: { yaw: -22, pitch: 13 },
+    handR: { pos: en(0.0, 1.4, 1.02), roll: 65, elbow: [0.6, -0.8, 0], ...POING },
+    footR: pied(-0.13, 0.24 - pres, 14, 28),
   })
 
   const brasLeve: Contact = {
     id: 'bras-leve',
-    t: 0.54,
-    jusqua: 0.56,
+    t: E,
+    jusqua: E + 0.06,
+    retrait: 0.12,
     type: 'blocage',
     de: { acteur: 'pratiquant', surface: 'avantBrasDosL' },
     sur: { acteur: 'attaquant', repere: 'avantBrasR' },
-    tolerance: 0.05,
+    bouge: 'sur',
+    tolerance: 0.03,
   }
   const coude: Contact = {
     id: 'coude',
-    t: 0.54,
+    t: E,
     type: 'frappe',
     de: { acteur: 'pratiquant', surface: 'coudeR' },
     sur: { acteur: 'attaquant', repere: 'menton' },
-    tolerance: 0.05,
+    tolerance: 0.03,
+    recul: { acteur: 'attaquant', membre: 'tete', amplitude: 26 },
+  }
+  const aisselle: Contact = {
+    id: 'aisselle',
+    t: S,
+    jusqua: FIN,
+    type: 'saisie',
+    de: { acteur: 'attaquant', surface: 'avantBrasR' },
+    sur: { acteur: 'pratiquant', repere: 'aisselleL' },
+    approche: 0.3,
+    tolerance: 0.03,
   }
   const enroulement: Contact = {
     id: 'enroulement',
-    t: 0.9,
-    jusqua: 1.85,
+    t: S,
+    jusqua: FIN,
     type: 'saisie',
-    de: { acteur: 'pratiquant', surface: 'avantBrasMusculaireL' },
+    de: { acteur: 'pratiquant', surface: 'avantBrasL' },
     sur: { acteur: 'attaquant', repere: 'coudeR' },
-    tolerance: 0.06,
-  }
-  // le bras armé est coincé sous l'aisselle
-  const aisselle: Contact = {
-    id: 'aisselle',
-    t: 0.9,
-    jusqua: 1.85,
-    type: 'saisie',
-    // la face qui touche dépend de la rotation de l'avant-bras : choisie plus bas
-    de: { acteur: 'attaquant', surface: 'avantBrasDosR' },
-    sur: { acteur: 'pratiquant', repere: 'aisselleL' },
-    tolerance: 0.05,
+    approche: 0.2,
+    tolerance: 0.03,
   }
   const genouAuxParties: Contact = {
     id: 'genou',
-    t: 1.18,
+    t: G,
     type: 'frappe',
     de: { acteur: 'pratiquant', surface: 'genouR' },
     sur: { acteur: 'attaquant', repere: 'entrejambe' },
-    tolerance: 0.06,
+    tolerance: 0.03,
   }
   const coupTete: Contact = {
     id: 'tete',
-    t: 1.52,
+    t: P,
     type: 'frappe',
     de: { acteur: 'pratiquant', surface: 'phalangesR' },
     sur: { acteur: 'attaquant', repere: 'machoireL' },
-    tolerance: 0.05,
+    tolerance: 0.03,
+    recul: { acteur: 'attaquant', membre: 'tete', amplitude: 22 },
   }
-  const baton: Objet = { id: ID_BATON, type: 'baton', porteurs: [{ t: 0, acteur: 'attaquant', main: 'R' }] }
 
-  const clip: Clip = {
+  return {
     id: 'defense-baton-haut',
     titre: 'Défense contre coup de bâton par le haut',
-    duree: 1.85,
+    duree: FIN,
     reglages: ['depart'],
     // bâton levé au-dessus de la tête : on cadre plus haut et un peu plus loin
     cadrage: { hauteur: 0.3, recul: 1.12 },
@@ -240,104 +276,100 @@ export function defenseBatonHaut(c: Ctx): Clip {
         placement: { pos: [0, 0, 0], yaw: 0 },
         keys: [
           { t: 0, pose: d },
-          { t: 0.14, pose: d },
-          { t: 0.3, pose: monte1, ease: 'in' },
-          { t: 0.44, pose: monte2, ease: 'linear' },
-          { t: 0.54, pose: entree, ease: 'out' },
-          { t: 0.62, pose: garde, ease: 'doux' },
-          { t: 0.66, pose: garde },
-          { t: 0.73, pose: passe, ease: 'doux' },
-          { t: 0.81, pose: dessus, ease: 'doux' },
-          { t: 0.9, pose: enroule, ease: 'doux' },
-          { t: 1.04, pose: enroule },
-          { t: 1.18, pose: genou, ease: 'out' },
-          { t: 1.34, pose: enroule },
-          { t: 1.52, pose: poing, ease: 'linear' },
-          { t: 1.85, pose: enroule },
+          { t: reaction, pose: d },
+          { t: E - 0.24, pose: monte },
+          { t: E - 0.07, pose: tend },
+          { t: E, pose: entree },
+          { t: E + 0.09, pose: revient },
+          { t: E + 0.25, pose: garde },
+          { t: E + 0.36, pose: passe },
+          { t: E + 0.54, pose: dessus },
+          { t: S, pose: enroule },
+          { t: S + 0.12, pose: enroule },
+          { t: G, pose: genou },
+          { t: G + 0.05, pose: genou },
+          { t: G + 0.36, pose: enroule },
+          { t: P - 0.18, pose: armeR },
+          { t: P, pose: poing },
+          { t: P + 0.04, pose: poing },
+          { t: P + 0.3, pose: enroule },
+          { t: FIN, pose: enroule },
         ],
+        appuis: {
+          footL: [
+            { t: 0, pied: d.footL },
+            { t: reaction + 0.06, pied: d.footL },
+            { t: E - 0.16, pied: devant },
+            { t: FIN, pied: devant },
+          ],
+          footR: [
+            { t: 0, pied: d.footR },
+            { t: reaction + 0.1, pied: d.footR },
+            { t: E - 0.1, pied: pivot(d.footR, -8, 30) },
+            { t: E + 0.34, pied: derriere },
+            { t: S + 0.14, pied: derriere },
+            { t: G, pied: { pos: en(0.05, 0.4, 0.74), yaw: -4, pitch: 42 }, enLair: true },
+            { t: G + 0.18, pied: { pos: en(-0.01, 0.3, 0.48), yaw: -4, pitch: 38 }, enLair: true },
+            { t: G + 0.4, pied: derriere },
+            { t: P - 0.16, pied: derriere },
+            { t: P, pied: poing.footR },
+            { t: P + 0.06, pied: poing.footR },
+            { t: P + 0.36, pied: derriere },
+            { t: FIN, pied: derriere },
+          ],
+        },
       },
-      {
-        id: 'attaquant',
-        label: 'Attaquant (bâton)',
-        role: 'partenaire',
-        placement: { pos: [0, 0, ATTAQUANT_Z], yaw: 180 },
-        keys: attaquant(),
-      },
+      attaquant,
     ],
-    objets: [baton],
-    contacts: [brasLeve, coude, enroulement, aisselle, genouAuxParties, coupTete],
+    objets: [BATON],
+    contacts: [brasLeve, coude, aisselle, enroulement, genouAuxParties, coupTete],
     traces: [{ acteur: 'attaquant', membre: 'objet', objet: ID_BATON, couleur: '#f87171' }],
     etapes: [
-      { t: 0, titre: 'L’attaque', texte: 'L’attaquant lève le bâton au-dessus de sa tête pour frapper vers le dessus de la nôtre.' },
-      { t: 0.14, titre: 'On rentre', texte: 'Dès que le bâton monte, on rentre dans l’attaquant : près du corps, le bâton n’a plus de force.' },
+      { t: 0, titre: 'L’attaque', texte: 'L’attaquant lève le bâton au-dessus de sa tête et avance pour frapper vers le dessus de la nôtre.' },
+      { t: reaction, titre: 'On rentre', texte: 'Dès que le bâton monte, un grand pas du pied avant : on rentre dans l’attaquant. Près du corps, le bâton n’a plus de force.' },
       {
-        t: 0.54,
+        t: E,
         titre: 'Bras tendu, coude',
         texte:
-          'Bras gauche tendu vers le haut, à l’intérieur du bras armé, main ouverte, paume vers l’intérieur, comme pour cisailler ; l’oreille collée au bras. En même temps, coup de coude droit en rentrant.',
+          'Bras gauche tendu vers le haut, à l’intérieur du bras armé, main ouverte, paume vers l’intérieur, comme pour cisailler ; l’oreille collée au bras. En même temps, coup de coude droit au menton, hanche engagée.',
       },
-      { t: 0.64, titre: 'Le bâton glisse', texte: 'Le bras armé glisse sur le bras levé : le bâton part vers l’extérieur, loin de la tête.' },
-      { t: 0.7, titre: 'Enrouler le bras', texte: 'Le bras gauche passe par-dessus le bras armé et le serre sous l’aisselle : le bâton ne peut plus revenir.' },
-      { t: 1.06, titre: 'Frapper', texte: 'Bras toujours serré : genou dans les parties, puis coup à la tête, jusqu’à neutraliser.' },
+      { t: E + 0.14, titre: 'Le bâton glisse', texte: 'Le bras armé glisse le long du bras levé : le bâton part vers l’extérieur, loin de la tête.' },
+      { t: E + 0.32, titre: 'Enrouler le bras', texte: 'Le bras gauche passe par-dessus le bras armé, puis dessous, et le serre sous l’aisselle : le bâton ne peut plus revenir.' },
+      { t: S + 0.14, titre: 'Genou', texte: 'Bras toujours serré : le poids passe sur le pied avant, genou droit dans les parties.' },
+      { t: G + 0.36, titre: 'Poing à la tête', texte: 'Le pied revient au sol, on pivote dessus et on frappe à la tête, jusqu’à neutraliser.' },
     ],
     regles: [
-      regle('bond', 'On rentre dans l’attaquant', 0.52, 0.56, (x) => {
-        const p = x.scene(x.t).get('pratiquant')!.pose.hips.pos[2] - d.hips.pos[2]
-        return { ok: p >= 0.35, detail: `avancée de ${Math.round(p * 100)} cm` }
-      }),
-      regle('bras-tendu', 'Bras gauche tendu vers le haut', 0.54, 0.64, (x) => {
+      onRentre('On rentre dans l’attaquant', E - 0.02, E + 0.1, 0.75),
+      regle('bras-tendu', 'Bras gauche tendu vers le haut', E - 0.02, E + 0.1, (x) => {
         const j = x.scene(x.t).get('pratiquant')!.local
         const pli = (j.elbowL.clone().sub(j.shoulderL).angleTo(j.wristL.clone().sub(j.elbowL)) * 180) / Math.PI
         const haut = j.wristL.y > j.head.y + 0.15
         return { ok: pli < 30 && haut, detail: haut ? `coude plié de ${Math.round(pli)}°` : 'main pas assez haute' }
       }),
-      regle('paume', 'Main ouverte, paume vers l’intérieur', 0.52, 0.64, (x) => {
+      regle('paume', 'Main ouverte, paume vers l’intérieur', E - 0.02, E + 0.1, (x) => {
         const j = x.scene(x.t).get('pratiquant')!.local
         const vers = surface(j, 'paumeL').normale.dot(new Vector3(-1, 0, 0).applyQuaternion(j.qChest))
         return { ok: j.mainL === 'ouverte' && vers > 0.5, detail: `paume tournée à ${Math.round((Math.acos(Math.max(-1, Math.min(1, vers))) * 180) / Math.PI)}° de l’intérieur` }
       }),
-      regle('oreille', 'Oreille collée au bras levé', 0.54, 0.64, (x) => {
+      regle('oreille', 'Oreille collée au bras levé', E - 0.02, E + 0.12, (x) => {
         const j = x.scene(x.t).get('pratiquant')!.local
-        const e = distanceSegments(repere(j, 'oreilleL'), repere(j, 'oreilleL'), j.shoulderL, j.elbowL) - RAYON.bras
+        const o = repere(j, 'oreilleL')
+        const e = distanceSegments(o, o, j.shoulderL, j.elbowL) - RAYON.bras[1]
         return { ok: e <= 0.04, detail: `à ${Math.round(e * 100)} cm du bras` }
       }),
       contactAtteint(coude, 'Coup de coude droit en rentrant, au menton'),
-      resteLoin(
-        'baton-tete',
-        'Le bâton ne touche pas la tête',
-        0.4,
-        1.0,
-        (x) => {
-          const sc = x.scene(x.t)
-          const e = etatObjet(baton, sc, x.t)!
-          return distancePointSegment(sc.get('pratiquant')!.monde.head, e.dangereux.a, e.dangereux.b) - RAYON.tete
-        },
-        0.05,
-      ),
-      regle('aisselle', 'Bras armé serré sous l’aisselle', 0.9, 1.85, (x) => {
+      batonLoinDeLaTete(0.7, S),
+      regle('aisselle', 'Bras armé serré sous l’aisselle', S, FIN, (x) => {
         const sc = x.scene(x.t)
         const a = sc.get('attaquant')!.monde
-        const e = distancePointSegment(repere(sc.get('pratiquant')!.monde, 'aisselleL'), a.elbowR, a.wristR) - RAYON.avantBras
+        const e = distancePointSegment(repere(sc.get('pratiquant')!.monde, 'aisselleL'), a.elbowR, a.wristR) - RAYON.avantBras[0]
         return { ok: e <= 0.04, detail: `avant-bras à ${Math.round(e * 100)} cm de l’aisselle` }
       }),
-      mentonRentre('pratiquant', 0.6, 1.8),
+      mentonRentre('pratiquant', E, FIN - 0.1),
       contactAtteint(genouAuxParties, 'Genou dans les parties'),
       contactAtteint(coupTete, 'Coup de poing à la tête, bras toujours serré'),
     ],
   }
-  // chaque contact porte : le moteur ajuste la main ou le pied jusqu'à toucher
-  let out = atteindre(clip, coude, 'handR')
-  out = atteindre(out, brasLeve, 'handR', 'sur')
-  // l'avant-bras gauche passe sous le coude armé, face musculaire contre lui
-  const serrees = [0.9, 1.04, 1.18, 1.34, 1.52, 1.85]
-  out = atteindre(out, enroulement, 'handL')
-  out = presenterFaces(out, [{ contact: enroulement, face: 'musculaire', cles: serrees }])
-  out = atteindre(out, enroulement, 'handL')
-  out = atteindre(out, genouAuxParties, 'footR', 'de', { masque: [0, 1, 1] })
-  out = atteindre(out, coupTete, 'handR')
-  // le bâton : dressé quand le coup descend, puis il glisse vers l'extérieur ; bras serré, il pend derrière le défenseur
-  out = orienterObjetAuxCles(out, 'attaquant', 'handR', [-0.6, -0.8, 0], [0.9, 1.08, 1.18, 1.42, 1.52, 1.85])
-  // la face de l'avant-bras armé qui touche l'aisselle dépend de sa rotation : on la cherche une fois tout posé
-  const face = faceVers(out, aisselle.t, { acteur: 'attaquant', cote: 'R' }, aisselle.sur)
-  return { ...out, contacts: out.contacts?.map((x) => (x.id === aisselle.id ? { ...x, de: { ...x.de, surface: face } } : x)) }
 }
+
+type FootA = Pose['footL']

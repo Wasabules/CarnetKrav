@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { mouvementsPrecalcules } from './scripts/mouvements.ts'
 
 // Sur GitHub Pages, le site est servi sous /<nom-du-dépôt>/ : le workflow
 // de déploiement fournit ce chemin via BASE_PATH.
@@ -10,6 +11,7 @@ export default defineConfig({
   base,
   plugins: [
     react(),
+    mouvementsPrecalcules(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
@@ -32,9 +34,13 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,json,glb}'],
+        // les mouvements préparés sont lus avec leur version (`?v=`)
+        ignoreURLParametersMatching: [/^v$/],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
     }),
   ],
+  worker: { format: 'es' },
+  define: { __VERSION_MOUVEMENTS__: JSON.stringify(Date.now().toString(36)) },
   build: { chunkSizeWarningLimit: 1600 },
 })

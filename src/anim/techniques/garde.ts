@@ -23,9 +23,9 @@ export function garde(c: Ctx): Clip {
       pratiquant([
         { t: 0, pose: passive },
         { t: 0.8, pose: passive },
-        { t: 1.5, pose: semi, ease: 'inOut' },
+        { t: 1.5, pose: semi },
         { t: 2.3, pose: semi },
-        { t: 3.0, pose: active, ease: 'inOut' },
+        { t: 3.0, pose: active },
         { t: 3.7, pose: inspire },
         { t: 4.4, pose: active },
       ]),
