@@ -134,6 +134,32 @@ function vivre(poses: Pose[], phase: number) {
 }
 
 // ---------------------------------------------------------------------------
+// Main qui passe près de son épaule
+// ---------------------------------------------------------------------------
+
+/** Le coude ne se plie pas davantage : le poignet reste à cette distance de l'épaule (m), avec une transition douce. */
+const POIGNET_EPAULE = 0.163
+const TRANSITION = 0.012
+
+/** Une main qui monte au visage contourne l'épaule par l'avant, au lieu de couper à travers. */
+function contournerEpaule(poses: Pose[]) {
+  poses.forEach((p) => {
+    const j = solvePose(p)
+    const avant = new Vector3(0, 0, 1).applyQuaternion(j.qChest)
+    for (const [cle, epaule] of [['handL', j.shoulderL], ['handR', j.shoulderR]] as const) {
+      const o = v(p[cle].pos).sub(epaule)
+      const d = o.length()
+      if (d > POIGNET_EPAULE + 6 * TRANSITION) continue
+      const voulu = POIGNET_EPAULE + TRANSITION * Math.log(1 + Math.exp((d - POIGNET_EPAULE) / TRANSITION))
+      const b = o.dot(avant)
+      const k = -b + Math.sqrt(Math.max(0, b * b + voulu * voulu - d * d))
+      const { pos } = p[cle]
+      p[cle] = { ...p[cle], pos: [pos[0] + avant.x * k, pos[1] + avant.y * k, pos[2] + avant.z * k] }
+    }
+  })
+}
+
+// ---------------------------------------------------------------------------
 // Réaction de la cible après un impact
 // ---------------------------------------------------------------------------
 
@@ -251,6 +277,7 @@ function calculer(clip: Clip): Mouvement {
     const voulu = bassinVoulu(poses, importance(track.id))
     voulus.set(track.id, voulu)
     porterBassin(poses, pieds, voulu, (i) => arretes(track.id, i))
+    contournerEpaule(poses)
     acteurs.set(track.id, { track, poses, pieds })
   })
 

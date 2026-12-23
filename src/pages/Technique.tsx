@@ -15,6 +15,14 @@ function gardeParam(sp: URLSearchParams): Partial<GardeConfig> | undefined {
   return { ...(depart ? { depart } : {}), ...(h !== null ? { hauteur: Number(h) } : {}) }
 }
 
+/** Variantes d'exécution que l'adresse peut imposer (?protection=coiffe&deplacement=avance). */
+const VARIANTES = ['poing', 'protection', 'deplacement', 'entree']
+
+function variantesParam(sp: URLSearchParams): Record<string, string> | undefined {
+  const v = VARIANTES.flatMap((k) => (sp.get(k) ? [[k, sp.get(k)!]] : []))
+  return v.length ? Object.fromEntries(v) : undefined
+}
+
 function Liste({ titre, items, className }: { titre: string; items?: string[]; className?: string }) {
   if (!items?.length) return null
   return (
@@ -60,7 +68,7 @@ export default function TechniquePage() {
               miroir: sp.get('miroir') === '1',
               axes: sp.get('axes') !== '0',
               garde: gardeParam(sp),
-              variantes: sp.get('poing') ? { poing: sp.get('poing')! } : undefined,
+              variantes: variantesParam(sp),
             }}
           />
         </Suspense>
@@ -138,6 +146,21 @@ export default function TechniquePage() {
         <Liste titre="S’entraîner" items={t.entrainement} />
         <Liste titre="Sécurité" items={t.securite} />
       </div>
+
+      {t.sources && (
+        <section className="card">
+          <h2>Sources</h2>
+          <ul>
+            {t.sources.map((s) => (
+              <li key={s.url}>
+                <a href={s.url} target="_blank" rel="noreferrer">
+                  {s.titre}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {!t.valide && (
         <Avertissement>

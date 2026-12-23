@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import type { Group } from 'three'
+import { Vector3, type Group } from 'three'
 import { DIMENSIONS, etatObjet } from '../anim/objets'
 import type { Scene } from '../anim/scene'
 import type { Objet } from '../anim/types'
@@ -55,6 +55,8 @@ function Pistolet() {
   )
 }
 
+const axe = new Vector3()
+
 const MODELES = { baton: Baton, couteau: Couteau, pistolet: Pistolet } as const
 
 function ObjetTenu({ objet, playback, scene }: { objet: Objet; playback: Playback; scene: (t: number) => Scene }) {
@@ -66,6 +68,8 @@ function ObjetTenu({ objet, playback, scene }: { objet: Objet; playback: Playbac
     g.visible = !!e
     if (!e) return
     g.position.copy(e.centre)
+    // bâton repris plus haut (désarmement) : il est tenu plus loin de son bout arrière
+    if (objet.type === 'baton') g.position.addScaledVector(axe.copy(e.pointe).sub(e.base).normalize(), DIMENSIONS.baton.prise - e.centre.distanceTo(e.base))
     g.quaternion.copy(e.q)
   })
   const Modele = MODELES[objet.type]

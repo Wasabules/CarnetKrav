@@ -131,6 +131,8 @@ export interface Technique {
   securite?: string[]
   /** Techniques à connaître avant (parcours « partir de la base »). */
   prerequis?: string[]
+  /** Descriptions publiques sur lesquelles s'appuie la fiche. */
+  sources?: Source[]
   /** Contenu pédagogique validé par un instructeur diplômé. */
   valide: boolean
 }

@@ -39,8 +39,11 @@ function lerpFoot(a: FootPose, b: FootPose, u: number): FootPose {
   const yaw = lerpN(a.yaw, b.yaw, u)
   const pitch = lerpN(a.pitch, b.pitch, u)
   const genou = a.genou && b.genou ? lerpV(a.genou, b.genou, u) : u < 0.5 ? a.genou : b.genou
-  if (u <= 0) return { pos: a.pos, yaw, pitch, genou }
-  if (u >= 1) return { pos: b.pos, yaw, pitch, genou }
+  const libre = a.suit || b.suit ? { pointe: lerpN(a.pointe ?? b.pointe, b.pointe ?? a.pointe, u), suit: lerpN(a.suit, b.suit, u) } : {}
+  if (u <= 0) return { pos: a.pos, yaw, pitch, genou, ...libre }
+  if (u >= 1) return { pos: b.pos, yaw, pitch, genou, ...libre }
+  // en l'air, dans un coup de pied, c'est la cheville qui suit la jambe
+  if (a.suit || b.suit) return { pos: lerpV(a.pos, b.pos, u), yaw, pitch, genou, ...libre }
   const balle = lerpV(pointBalle(a), pointBalle(b), u)
   return { pos: chevilleDepuisBalle(balle, yaw, pitch), yaw, pitch, genou }
 }

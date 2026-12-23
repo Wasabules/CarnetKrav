@@ -1,6 +1,6 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
-import { ecart, ecartPropre, prochesSegments, relies, SOUPLESSE, toleranceEntre } from './collisions'
-import { capsules, capsulesBras, pointeArticulation, PRISE, RAYON, rayonAvantBras, rayonRepere, repere, surface, type Capsule, type Surface } from './corps'
+import { ecart, ecartPropre, mainSurBaton, prochesSegments, relies, SOUPLESSE, toleranceEntre } from './collisions'
+import { capsules, capsulesBras, pointeArticulation, PRISE, PRISE_BATON, RAYON, rayonAvantBras, rayonRepere, repere, surface, type Capsule, type Surface } from './corps'
 import { borner, doux, lisser } from './courbes'
 import { DIMENSIONS, porteurA } from './objets'
 import { DIM, solveArm, solveLeg, v, type BrasPose, type Joints } from './skeleton'
@@ -215,6 +215,12 @@ function membreTenu(j: Joints, nom: string, versScene: (d: Vector3) => Vector3) 
   const c = nom.slice(-1) as Cote
   const n = nom.slice(0, -1)
   const [s, e, w, q] = c === 'L' ? [j.shoulderL, j.elbowL, j.wristL, j.qForeArmL] : [j.shoulderR, j.elbowR, j.wristR, j.qForeArmR]
+  if (n === 'baton') {
+    const qMain = c === 'L' ? j.qFistL : j.qFistR
+    const axe = versScene(new Vector3(0, 1, 0).applyQuaternion(qMain))
+    const pouce = versScene(new Vector3(0, 0, 1).applyQuaternion(qMain))
+    return { axe, pouce, cote: new Vector3().crossVectors(axe, pouce) }
+  }
   const axe = versScene(n === 'bras' ? e.clone().sub(s) : w.clone().sub(e)).normalize()
   const pouce = versScene(new Vector3(0, 1, 0).applyQuaternion(q))
   pouce.sub(axe.clone().multiplyScalar(pouce.dot(axe))).normalize()
@@ -236,7 +242,9 @@ function mainEnPrise(p: Piste, i: number, c: Cote, h: HandPose, centre: Vector3,
   const xm = n.clone().multiplyScalar(-side)
   const z = new Vector3().crossVectors(xm, y)
   const qMain = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(xm, y, z))
-  const poignet = pointLocal(p, centre).addScaledVector(n, -(r + RAYON.paume)).addScaledVector(z, -PRISE.avant)
+  // un membre est tenu contre la paume ; un bâton passe au milieu du poing fermé (comme dans objets.ts)
+  const [dehorsPaume, avant] = r <= PRISE_BATON.rayon ? [0, 0.055] : [r + RAYON.paume, PRISE.avant]
+  const poignet = pointLocal(p, centre).addScaledVector(n, -dehorsPaume).addScaledVector(z, -avant)
   const pos: Vec3 = [poignet.x, poignet.y, poignet.z]
   const j = p.corps[i]
   const elbow = tournerCoude(j, c, h, x.coude)
@@ -371,7 +379,22 @@ function resoudreImage(a: ContactActif, i: number, avant?: { d: Vector3; coude: 
   if (jambe) {
     // coup de genou : la cuisse va à la cible, le tibia pend sous le genou comme prévu
     const pied = c === 'L' ? piste.poses[i].footL : piste.poses[i].footR
-    if (!cible) return { pied: pied.pos }
+    if (!cible) {
+      // coup de pied : la cheville se déplace jusqu'à ce que le tibia touche
+      let pos = pied.pos
+      const avecJambe = (x: number[]): Joints => {
+        const l = solveLeg(SIGNE[c], j.hips, j.qHips, { ...pied, pos: [pos[0] + x[0], pos[1] + x[1], pos[2] + x[2]] })
+        return c === 'L' ? { ...j, kneeL: l.knee, ankleL: l.ankle, qFootL: l.qFoot } : { ...j, kneeR: l.knee, ankleR: l.ankle, qFootR: l.qFoot }
+      }
+      const f = (x: number[]) => ecartScene(a, i, avecJambe(x)).ecart
+      for (let k = 0; k < 8; k++) {
+        const r = f([0, 0, 0])
+        if (r.length() < 0.0015) break
+        const d = v(pasDeNewton(f, r, [1, 1, 1, 0]).slice(0, 3) as Vec3).clampLength(0, 0.08)
+        pos = plus(pos, d)
+      }
+      return { pied: plus(pied.pos, v(pos).sub(v(pied.pos)).clampLength(0, AJUSTEMENT_MAX)) }
+    }
     const l = solveLeg(SIGNE[c], j.hips, j.qHips, pied)
     const k = placeArticulation(l.hip, l.knee, cible, RAYON.cuisse[1], DIM.thigh)
     const cheville = l.ankle.clone().sub(k).normalize().multiplyScalar(DIM.shin).add(k)
@@ -579,7 +602,8 @@ export function porterContacts(actifs: ContactActif[], refs: ReturnType<typeof r
       if (saisie) {
         // la main s'ouvre à l'approche, se referme sur le membre, et reste fermée
         const t = i - a.i0
-        h.fermeture = t < 0 ? 0.62 - 0.45 * doux(w * 1.6) * (1 - doux((t + 3) / 3)) : 0.62
+        const ferme = a.c.sur.repere.startsWith('baton') ? 1 : 0.62
+        h.fermeture = t < 0 ? ferme - 0.45 * doux(w * 1.6) * (1 - doux((t + 3) / 3)) : ferme
         if (t >= -2 && i <= a.i1 + 1) h.main = 'saisie'
         else if (h.main !== 'poing' || t < 0) h.main = 'ouverte'
       }
@@ -653,7 +677,7 @@ function capsulesDuBras(clip: Clip, p: Piste, i: number, c: Cote, h: HandPose): 
     const d = DIMENSIONS.baton
     const centre = b.wrist.clone().add(new Vector3(0, 0, 0.055).applyQuaternion(b.qFist))
     const y = new Vector3(0, 1, 0).applyQuaternion(b.qFist)
-    caps.push({ id: `objet:${o.id}`, a: centre.clone().addScaledVector(y, 0.06), b: centre.clone().addScaledVector(y, d.longueur - d.prise), r: d.rayon, r2: d.rayon })
+    caps.push({ id: `objet:${o.id}`, a: centre.clone().addScaledVector(y, 0.06), b: centre.clone().addScaledVector(y, d.longueur - (q.prise ?? d.prise)), r: d.rayon, r2: d.rayon })
   }
   return caps.map((k) => enScene(p, k))
 }
@@ -702,6 +726,8 @@ export function ecarter(clip: Clip, pistes: Map<string, Piste>, actifs: ContactA
           if (o === b) continue
           for (const y of o.caps) {
             if (loin(x, y) || (o.p === b.p && relies(x.id, y.id))) continue
+            if (x.id.startsWith('objet') && mainSurBaton(clip, i / 100, { acteur: b.p.track.id, main: b.c }, o.p.track.id, y.id)) continue
+            if (y.id.startsWith('objet') && mainSurBaton(clip, i / 100, { acteur: o.p.track.id, main: o.c }, b.p.track.id, x.id)) continue
             const tol = o.p === b.p ? VISE : Math.max(VISE, admis(b.p.track.id, x.id, o.p.track.id, y.id) - 0.008)
             noter(x, o.p, y, ecart(x, y) + tol, true)
           }

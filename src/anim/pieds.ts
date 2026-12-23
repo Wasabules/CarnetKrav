@@ -38,6 +38,8 @@ interface Etape {
   pitch: number
   cheville: Vec3
   enLair: boolean
+  /** Coup de pied : pointe tendue de cet angle, le pied prolonge la jambe. */
+  pointe?: number
 }
 
 /** Le pied change-t-il de place entre l'étape `i` et la suivante ? */
@@ -87,7 +89,7 @@ export function appuisDe(track: ActorTrack): Record<Cote, Appui[]> {
 export function mouvementPied(appuis: Appui[], n: number, chocs: number[] = []): EtatPied[] {
   const E: Etape[] = []
   for (const a of appuis) {
-    const e: Etape = { t: a.t, balle: pointBalle(a.pied), yaw: a.pied.yaw ?? 0, pitch: a.pied.pitch ?? 0, cheville: a.pied.pos, enLair: !!a.enLair }
+    const e: Etape = { t: a.t, balle: pointBalle(a.pied), yaw: a.pied.yaw ?? 0, pitch: a.pied.pitch ?? 0, cheville: a.pied.pos, enLair: !!a.enLair, pointe: a.enLair ? a.pied.pointe : undefined }
     // même appui que le précédent, à quelques millimètres près : exactement la même place
     const p = E[E.length - 1]
     if (p && !p.enLair && !e.enLair && distanceSol(p.balle, e.balle) < MEME_PLACE) e.balle = p.balle
@@ -105,7 +107,7 @@ export function mouvementPied(appuis: Appui[], n: number, chocs: number[] = []):
       // il redescend à la verticale : il se pose, il ne racle pas
       const d = Math.min(0.07, 0.3 * (e.t - p.t))
       const pos = chevilleDepuisBalle(e.balle, e.yaw, e.pitch)
-      E.push({ ...e, t: e.t - d, enLair: true, cheville: [pos[0], pos[1] + 0.03, pos[2]] })
+      E.push({ ...e, t: e.t - d, enLair: true, pointe: undefined, cheville: [pos[0], pos[1] + 0.03, pos[2]] })
     }
     E.push(e)
   }
@@ -114,13 +116,28 @@ export function mouvementPied(appuis: Appui[], n: number, chocs: number[] = []):
   const pitch = courbe(ts, E.map((e) => e.pitch))
 
   // parties en l'air (genou, pied) : l'avant du pied passe par ses cibles, d'un appui à l'autre
-  const vols: { de: number; a: number; pos: ((t: number) => number)[] }[] = []
+  const vols: { de: number; a: number; pos: ((t: number) => number)[]; coup?: (t: number) => { pointe: number; suit: number } }[] = []
   for (let i = 0; i < E.length; i++) {
     if (!E[i].enLair || (i > 0 && E[i - 1].enLair)) continue
     let j = i
     while (j + 1 < E.length && E[j].enLair) j++
     const de = Math.max(0, i - 1)
     const suite = E.slice(de, j + 1)
+    if (suite.some((e) => e.pointe !== undefined)) {
+      // coup de pied : la cheville passe par ses cibles ; le pied prend peu à peu la suite de la jambe
+      const pos = suite.map((e) => (e.enLair ? e.cheville : chevilleDepuisBalle(e.balle, e.yaw, e.pitch)))
+      const temps = suite.map((e) => e.t)
+      const pointe = suite.find((e) => e.pointe !== undefined)!.pointe!
+      const suit = courbe(temps, suite.map((e) => (e.pointe === undefined ? 0 : 1)))
+      const angle = courbe(temps, suite.map((e) => e.pointe ?? pointe))
+      vols.push({
+        de: E[de].t,
+        a: E[j].t,
+        pos: [0, 1, 2].map((k) => courbe(temps, pos.map((p) => p[k]), chocs)),
+        coup: (t) => ({ pointe: angle(t), suit: Math.min(1, Math.max(0, suit(t))) }),
+      })
+      continue
+    }
     const pos = suite.map((e) => (e.enLair ? pointBalle({ pos: e.cheville, yaw: e.yaw, pitch: e.pitch }) : e.balle))
     vols.push({ de: E[de].t, a: E[j].t, pos: [0, 1, 2].map((k) => courbe(suite.map((e) => e.t), pos.map((p) => p[k]), chocs)) })
   }
@@ -132,6 +149,13 @@ export function mouvementPied(appuis: Appui[], n: number, chocs: number[] = []):
     if (vol) {
       const y = yaw(t)
       const p = pitch(t)
+      if (vol.coup) {
+        const pos = vol.pos.map((c) => c(t)) as Vec3
+        // l'avant du pied ne racle pas le sol
+        pos[1] += Math.max(0, -pointBalle({ pos, yaw: y, pitch: p })[1])
+        out.push({ pied: { pos, yaw: y, pitch: p, ...vol.coup(t) }, auSol: false, libre: true })
+        continue
+      }
       // l'avant du pied ne passe pas sous le sol au décollage ni à la pose
       const b = vol.pos.map((c, k) => (k === 1 ? Math.max(0, c(t)) : c(t))) as Vec3
       out.push({ pied: { pos: chevilleDepuisBalle(b, y, p), yaw: y, pitch: p }, auSol: false, libre: true })

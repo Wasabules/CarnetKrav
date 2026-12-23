@@ -9,6 +9,7 @@ import {
   type GardeConfig,
 } from '../gardes'
 import { Vector3 } from 'three'
+import { mainProtege, type Regle } from '../regles'
 import { mixPose } from '../sample'
 import { solvePose } from '../skeleton'
 import type { ActorTrack, Appui, HandPose, Key, Pose, Step, Variante, Variantes, Vec3 } from '../types'
@@ -98,12 +99,12 @@ export function porteur(o: { L?: HandPose; R?: HandPose; avance?: number } = {})
   }
 }
 
-export function partenaire(p: Pose, duree: number): ActorTrack {
+export function partenaire(p: Pose, duree: number, z = PARTENAIRE_Z): ActorTrack {
   return {
     id: 'partenaire',
     label: 'Partenaire (pattes d’ours)',
     role: 'partenaire',
-    placement: { pos: [0, 0, PARTENAIRE_Z], yaw: 180 },
+    placement: { pos: [0, 0, z], yaw: 180 },
     keys: [
       { t: 0, pose: p },
       { t: duree, pose: p },
@@ -164,17 +165,73 @@ export function variante(c: Ctx, v: Variante): string {
   return v.options.some((o) => o.id === id) ? id : v.options[0].id
 }
 
+/** Ce que fait la main qui ne frappe pas : elle protège la tête, plus ou moins selon qu'on peut nous répondre. */
+export const PROTECTION: Variante = {
+  id: 'protection',
+  label: 'Main opposée',
+  options: [
+    { id: 'visage', label: 'Au visage', titre: 'Pour apprendre : le poing vient se coller à la joue, coude bas, pendant que l’autre main frappe.' },
+    {
+      id: 'coiffe',
+      label: 'Coiffée (sparring)',
+      titre: 'En sparring ou en shadow, on peut nous répondre : la main glisse derrière l’oreille, comme pour se coiffer, et tout le bras couvre ce côté de la tête.',
+    },
+  ],
+}
+
+/** Place du poignet dans le repère de la tête (vers l'extérieur, haut, avant), et forme du bras. */
+const MAIN_PROTEGE = {
+  visage: { place: [0.12, -0.065, 0.1] as Vec3, main: { roll: -35, elbow: [0.2, -1, 0.35] as Vec3, ...POING } },
+  coiffe: { place: [0.127, 0.0, -0.02] as Vec3, main: { roll: 28, elbow: [0.18, -0.25, 1] as Vec3, main: 'ouverte', poignet: -8, inclinaison: 20 } as Partial<HandPose> },
+}
+
+export const coiffee = (c: Ctx) => variante(c, PROTECTION) === 'coiffe'
+
+/** Le poignet ne vient pas plus près de l'épaule (m) : le coude ne se plie pas davantage. */
+const PRES_EPAULE = 0.185
+
 /**
- * La main qui ne frappe pas reste à sa place de garde par rapport à la tête et au buste,
- * même quand le buste tourne (sinon elle resterait en arrière pendant la rotation).
- * `decalage` (m, repère du buste : extérieur, haut, avant) permet de la ramener un peu.
+ * La main opposée protège la tête, du côté opposé au poing qui frappe. `u` : part du chemin déjà
+ * faite ; pour coiffer, la main passe d'abord devant la joue, puis glisse derrière l'oreille.
  */
-export function garderLaMain(p: Pose, garde: Pose, cote: 'L' | 'R', decalage: Vec3 = [0, 0, 0]): Pose {
-  const jg = solvePose(garde)
-  const jp = solvePose(p)
-  const main = cote === 'L' ? 'handL' : 'handR'
-  const rel = (cote === 'L' ? jg.wristL : jg.wristR).clone().sub(jg.head).applyQuaternion(jg.qChest.clone().invert())
-  rel.add(new Vector3(decalage[0] * (cote === 'L' ? 1 : -1), decalage[1], decalage[2]))
-  const cible = rel.applyQuaternion(jp.qChest).add(jp.head)
-  return { ...p, [main]: { ...garde[main], ...p[main], pos: [cible.x, cible.y, cible.z] } }
+export function proteger(p: Pose, c: Ctx, cote: 'L' | 'R', u = 1): Pose {
+  const j = solvePose(p)
+  const passe = coiffee(c) && u < 1
+  const { place, main } = MAIN_PROTEGE[coiffee(c) && !passe ? 'coiffe' : 'visage']
+  const s = cote === 'L' ? 1 : -1
+  const cle = cote === 'L' ? 'handL' : 'handR'
+  const epaule = cote === 'L' ? j.shoulderL : j.shoulderR
+  const [x, y, z] = passe ? [place[0] + 0.03, place[1], place[2] + 0.02] : place
+  const pos = new Vector3()
+  // épaule très proche (buste tourné ou penché) : le poing monte et s'avance un peu le long de la joue
+  for (let k = 0; k <= 8; k++) {
+    pos.set(x * s, y + 0.008 * k, z + 0.006 * k).applyQuaternion(j.qHead).add(j.head)
+    if (pos.distanceTo(epaule) >= PRES_EPAULE) break
+  }
+  const fini: Pose = { ...p, [cle]: { ...p[cle], ...main, ...(passe ? { main: 'ouverte' } : {}), pos: [pos.x, pos.y, pos.z] } }
+  return u >= 1 ? fini : { ...p, [cle]: mixPose(p, fini, u)[cle] }
+}
+
+/**
+ * Pose de passage quand la main « coiffe » : elle repasse devant la joue, entre deux poses `a` et `b`.
+ * Au visage, le chemin est direct : aucune clé de plus.
+ */
+export function passage(t: number, a: Pose, b: Pose, u: number, c: Ctx, cote: 'L' | 'R', part = 0.95): Key[] {
+  return coiffee(c) ? [{ t: img(t), pose: proteger(mixPose(a, b, u), c, cote, part) }] : []
+}
+
+/** Le point clé correspondant. */
+export const reglesProtection = (c: Ctx, cote: 'L' | 'R', de: number, a: number): Regle[] => [mainProtege('pratiquant', cote, coiffee(c), de, coiffee(c) ? a - 0.02 : a)]
+
+/** Même pose, tout le corps déplacé au sol. */
+export function decaler(p: Pose, dx: number, dz: number): Pose {
+  const d = (q: Vec3): Vec3 => [q[0] + dx, q[1], q[2] + dz]
+  return {
+    ...p,
+    hips: { ...p.hips, pos: d(p.hips.pos) },
+    handL: { ...p.handL, pos: d(p.handL.pos) },
+    handR: { ...p.handR, pos: d(p.handR.pos) },
+    footL: { ...p.footL, pos: d(p.footL.pos) },
+    footR: { ...p.footR, pos: d(p.footR.pos) },
+  }
 }

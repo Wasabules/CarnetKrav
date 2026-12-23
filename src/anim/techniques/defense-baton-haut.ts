@@ -1,11 +1,11 @@
 import { Vector3 } from 'three'
 import { distanceSegments } from '../collisions'
-import { RAYON, repere, surface } from '../corps'
-import { orienterObjet } from '../objets'
-import { contactAtteint, distancePointSegment, mentonRentre, regle } from '../regles'
+import { PRISE_BATON, RAYON, repere, surface } from '../corps'
+import { DIMENSIONS, etatObjet, orienterObjet } from '../objets'
+import { contactAtteint, distancePointSegment, mentonRentre, premierPied, regle } from '../regles'
 import { mixPose } from '../sample'
-import type { Clip, Contact, Pose, Vec3 } from '../types'
-import { pied, pivot, pose, POING, type Ctx } from './outils'
+import type { Clip, Contact, Objet, Pose, Variante, Vec3 } from '../types'
+import { pied, pivot, pose, POING, variante, type Ctx } from './outils'
 import { attaquantPret, BATON, batonLoinDeLaTete, ID_BATON, onRentre, PIEDS_ATTAQUANT, pisteAttaquant, surprise } from './outils-baton'
 
 /*
@@ -18,10 +18,27 @@ import { attaquantPret, BATON, batonLoinDeLaTete, ID_BATON, onRentre, PIEDS_ATTA
  * Puis le bras gauche enroule le bras armé et le serre sous l'aisselle ; puis on frappe : genou
  * dans les parties, puis à la tête.
  *
+ * Variante : un direct à la place du coude (programme FEKM de la ceinture bleue, David Kahn).
+ *
+ * Fin (à faire valider) : attaquant sonné, on recule (pied arrière d'abord) et le bras gauche, qui
+ * contrôlait, glisse le long du bras armé jusqu'au bâton ; il l'arrache en levant le côté de
+ * l'auriculaire, par où la main s'ouvre (FightMore) ; on sort, bâton en main. La main droite qui tient
+ * le poignet pendant ce temps est un ajout : les sources n'en parlent pas.
+ *
  * L'attaquant avance d'un pas en frappant (à faire valider).
  */
 
 const ATTAQUANT_Z = 1.45
+
+/** Ce que fait la main droite pendant que le bras gauche protège. */
+export const ENTREE: Variante = {
+  id: 'entree',
+  label: 'Frappe en rentrant',
+  options: [
+    { id: 'coude', label: 'Coude', titre: 'On rentre jusqu’au corps à corps : le coude droit frappe au menton pendant que le bras gauche protège.' },
+    { id: 'poing', label: 'Direct', titre: 'On frappe d’un peu plus loin : direct du droit au visage, en même temps que la protection.' },
+  ],
+}
 
 export function defenseBatonHaut(c: Ctx): Clip {
   const d = c.depart
@@ -32,7 +49,14 @@ export function defenseBatonHaut(c: Ctx): Clip {
   const S = 1.9
   const G = 2.45
   const P = 3.2
-  const FIN = 3.8
+  // désarmement : le bras gauche se dégage, on recule ; poignet tenu ; bâton saisi ; bâton arraché
+  const L = 3.52
+  const V = 3.92
+  const W = 4.44
+  const B = 4.78
+  const D = 5.12
+  const FIN = 6.2
+  const direct = variante(c, ENTREE) === 'poing'
 
   // --- Attaquant (son repère : il regarde vers nous) --------------------------------------------
   const pret = attaquantPret()
@@ -95,6 +119,31 @@ export function defenseBatonHaut(c: Ctx): Clip {
   )
   // genou dans les parties : il se plie, le bassin recule
   const plie = pose(serre, { hips: { pos: [0.02, 0.84, 0.22], yaw: 18 }, chest: { yaw: 16, pitch: 25 }, head: { yaw: -8, pitch: -4 } })
+  // on ouvre l'aisselle : son bras tourne paume vers le haut, le bâton descend vers l'extérieur
+  const lache = orienterObjet(
+    pose(plie, { chest: { yaw: 18, pitch: 26 }, handR: { pos: [-0.25, 1.15, 1.03], elbow: [-0.6, -1, 0], ...POING } }),
+    'handR',
+    [-0.85, -0.5, 0],
+  )
+  // on recule en tenant son poignet : son bras se déplie vers nous, et le bâton passe sous notre bras
+  const tenu = orienterObjet(
+    pose(plie, {
+      chest: { yaw: 22, pitch: 27 },
+      head: { yaw: -10, pitch: 0 },
+      handR: { pos: [-0.17, 1.06, 0.92], elbow: [-0.6, -1, 0], ...POING },
+    }),
+    'handR',
+    [-0.85, -0.5, 0],
+  )
+  // le bâton se relève : il sort par l'ouverture de la main, tournée vers le haut
+  const arrache = orienterObjet(pose(tenu, { handR: { pos: [-0.16, 1.03, 0.93] } }), 'handR', [-0.97, -0.2, 0])
+  // main vide : il se replie sur lui-même
+  const sonne = pose(plie, {
+    chest: { yaw: 8, pitch: 27 },
+    head: { yaw: -4, pitch: 6 },
+    handL: { pos: [0.12, 0.92, 0.5], main: 'ouverte' },
+    handR: { pos: [-0.14, 0.94, 0.52], elbow: [0.6, -1, -0.2], roll: 10, poignet: 0, inclinaison: 0, main: 'ouverte' },
+  })
   const attaquant = pisteAttaquant(
     Z,
     [
@@ -108,7 +157,13 @@ export function defenseBatonHaut(c: Ctx): Clip {
       { t: S, pose: serre },
       { t: G, pose: serre },
       { t: G + 0.18, pose: plie },
-      { t: FIN, pose: plie },
+      { t: L, pose: plie },
+      { t: V, pose: lache },
+      { t: W, pose: tenu },
+      { t: B, pose: tenu },
+      { t: D, pose: arrache },
+      { t: D + 0.5, pose: sonne },
+      { t: FIN, pose: sonne },
     ],
     {
       footL: [
@@ -141,6 +196,13 @@ export function defenseBatonHaut(c: Ctx): Clip {
     handR: { pos: en(0.11, 1.39, 0.7), roll: 40, elbow: [0.1, 0.35, 1], ...POING },
     footL: devant,
     footR: derriere,
+  }
+  if (direct) {
+    entree.hips = { pos: en(0.03, 0.85, 0.46), yaw: 20, pitch: 19 }
+    entree.chest = { yaw: 38, pitch: 8, roll: -3 }
+    entree.head = { yaw: -30, pitch: 10, roll: -2 }
+    entree.handL.pos = en(0.26, 1.89, 0.73)
+    entree.handR = { pos: en(0.02, 1.42, 0.8), roll: 70, elbow: [0.6, -0.8, 0.1], ...POING }
   }
   // en montant, la main gauche passe devant l'épaule puis à l'extérieur du visage
   const monte = pose(d, {
@@ -203,6 +265,65 @@ export function defenseBatonHaut(c: Ctx): Clip {
     footR: pied(-0.13, 0.24 - pres, 14, 28),
   })
 
+  // --- Désarmement et sortie --------------------------------------------------------------------
+  // le bras gauche se dégage par-dessous ; la main droite prend l'avant-bras par l'intérieur
+  const degage = pose(enroule, {
+    chest: { yaw: 18, pitch: 9 },
+    handL: { pos: en(0.56, 1.24, 0.84), roll: 40, elbow: [1, 0.5, -0.4], main: 'ouverte' },
+    handR: { pos: en(-0.095, 1.24, 0.7), roll: 10, elbow: [0.5, -1, 0], main: 'ouverte' },
+  })
+  // on recule, pied arrière d'abord : les mains glissent le long du bras, vers le poignet et le bâton
+  const derriere2 = pied(-0.15, -0.2 - pres, -14, 12)
+  const devant2 = pied(0.17, 0.34 - pres, 6)
+  const recul: Pose = {
+    hips: { pos: en(-0.03, 0.87, 0.1), yaw: 6, pitch: 7 },
+    chest: { yaw: 14, pitch: 13 },
+    head: { yaw: -8, pitch: 12 },
+    handL: { pos: en(0.48, 1.15, 0.42), roll: 70, elbow: [1, 0.25, -0.2], main: 'ouverte' },
+    handR: { pos: en(0.06, 1.1, 0.5), roll: 0, elbow: [0.7, -1, 0], main: 'ouverte' },
+    footL: devant2,
+    footR: derriere2,
+  }
+  const saisit = pose(recul, { handL: { pos: en(0.38, 1.08, 0.44), roll: 75, elbow: [1, 0.1, -0.25] } })
+  const tireBaton = pose(recul, { chest: { yaw: 10, pitch: 11 }, handL: { pos: en(0.38, 1.1, 0.42), roll: 70, elbow: [1, 0, -0.3] } })
+  // le bâton est sorti : la main monte avec lui…
+  const sort = orienterObjet(
+    pose(tireBaton, { hips: { pos: en(-0.02, 0.875, 0.06), yaw: 4, pitch: 6 }, handL: { pos: en(0.38, 1.2, 0.4), elbow: [1, -0.35, -0.3], ...POING }, handR: { pos: en(0.08, 1.12, 0.46) } }),
+    'handL',
+    [0.95, 0.2, 0],
+  )
+  // …il s'écarte vers la gauche et remonte devant nous, prêt à servir ; on continue de reculer
+  const derriere3 = pied(-0.16, -0.52 - pres, -22, 18)
+  const devant3 = pied(0.17, -0.08 - pres, 6)
+  const degageBaton = orienterObjet(
+    pose(recul, {
+      hips: { pos: en(-0.03, 0.88, -0.1), yaw: -2, pitch: 5 },
+      chest: { yaw: 0, pitch: 8 },
+      head: { yaw: 0, pitch: 10 },
+      handL: { pos: en(0.38, 1.26, 0.24), elbow: [1, -0.7, -0.3], ...POING },
+      handR: { pos: en(-0.12, 1.32, 0.22), roll: 20, elbow: [0.4, -1, 0], main: 'ouverte' },
+    }),
+    'handL',
+    [0.7, 0.7, 0.15],
+  )
+  const sorti = orienterObjet(
+    {
+      hips: { pos: en(-0.02, 0.9, -0.34), yaw: -14, pitch: 4 },
+      chest: { yaw: -14, pitch: 6 },
+      head: { yaw: 13, pitch: 8 },
+      handL: { pos: en(0.2, 1.28, 0.06), elbow: [0.5, -1, 0], ...POING },
+      handR: { pos: en(-0.14, 1.38, -0.08), roll: 20, elbow: [0.35, -1, 0], main: 'ouverte' },
+      footL: devant3,
+      footR: derriere3,
+    },
+    'handL',
+    [-0.1, 1, 0.3],
+  )
+  const baton: Objet = {
+    ...BATON,
+    porteurs: [...BATON.porteurs, { t: D, acteur: 'pratiquant', main: 'L', prise: DIMENSIONS.baton.prise + PRISE_BATON.ecart }],
+  }
+
   const brasLeve: Contact = {
     id: 'bras-leve',
     t: E,
@@ -223,10 +344,20 @@ export function defenseBatonHaut(c: Ctx): Clip {
     tolerance: 0.03,
     recul: { acteur: 'attaquant', membre: 'tete', amplitude: 26 },
   }
+  const auVisage: Contact = {
+    id: 'direct',
+    t: E,
+    type: 'frappe',
+    de: { acteur: 'pratiquant', surface: 'phalangesR' },
+    sur: { acteur: 'attaquant', repere: 'menton' },
+    tolerance: 0.03,
+    recul: { acteur: 'attaquant', membre: 'tete', amplitude: 24 },
+  }
+  const enRentrant = direct ? auVisage : coude
   const aisselle: Contact = {
     id: 'aisselle',
     t: S,
-    jusqua: FIN,
+    jusqua: V - 0.1,
     type: 'saisie',
     de: { acteur: 'attaquant', surface: 'avantBrasR' },
     sur: { acteur: 'pratiquant', repere: 'aisselleL' },
@@ -236,7 +367,7 @@ export function defenseBatonHaut(c: Ctx): Clip {
   const enroulement: Contact = {
     id: 'enroulement',
     t: S,
-    jusqua: FIN,
+    jusqua: L,
     type: 'saisie',
     de: { acteur: 'pratiquant', surface: 'avantBrasL' },
     sur: { acteur: 'attaquant', repere: 'coudeR' },
@@ -259,6 +390,31 @@ export function defenseBatonHaut(c: Ctx): Clip {
     sur: { acteur: 'attaquant', repere: 'machoireL' },
     tolerance: 0.03,
     recul: { acteur: 'attaquant', membre: 'tete', amplitude: 22 },
+  }
+
+  // la main droite tient le poignet et ne le lâche qu'une fois le bâton arraché
+  const poignetTenu: Contact = {
+    id: 'poignet',
+    t: W,
+    jusqua: D + 0.1,
+    type: 'saisie',
+    de: { acteur: 'pratiquant', surface: 'paumeR' },
+    sur: { acteur: 'attaquant', repere: 'poignetR' },
+    approche: 0.34,
+    retrait: 0.26,
+    tolerance: 0.03,
+  }
+  const batonPris: Contact = {
+    id: 'baton-pris',
+    t: B,
+    jusqua: D,
+    type: 'saisie',
+    de: { acteur: 'pratiquant', surface: 'paumeL' },
+    sur: { acteur: 'attaquant', repere: 'batonR' },
+    approche: 0.34,
+    retrait: 0.3,
+    tolerance: 0.03,
+    prise: { sens: 1 },
   }
 
   return {
@@ -293,14 +449,25 @@ export function defenseBatonHaut(c: Ctx): Clip {
           { t: P, pose: poing },
           { t: P + 0.04, pose: poing },
           { t: P + 0.3, pose: enroule },
-          { t: FIN, pose: enroule },
+          { t: V - 0.1, pose: degage },
+          { t: W, pose: recul },
+          { t: B, pose: saisit },
+          { t: D, pose: tireBaton },
+          { t: D + 0.2, pose: sort },
+          { t: D + 0.48, pose: degageBaton },
+          { t: D + 0.84, pose: sorti },
+          { t: FIN, pose: sorti },
         ],
         appuis: {
           footL: [
             { t: 0, pied: d.footL },
             { t: reaction + 0.06, pied: d.footL },
             { t: E - 0.16, pied: devant },
-            { t: FIN, pied: devant },
+            { t: V + 0.28, pied: devant },
+            { t: V + 0.58, pied: devant2 },
+            { t: D + 0.5, pied: devant2 },
+            { t: D + 0.76, pied: devant3 },
+            { t: FIN, pied: devant3 },
           ],
           footR: [
             { t: 0, pied: d.footR },
@@ -308,35 +475,42 @@ export function defenseBatonHaut(c: Ctx): Clip {
             { t: E - 0.1, pied: pivot(d.footR, -8, 30) },
             { t: E + 0.34, pied: derriere },
             { t: S + 0.14, pied: derriere },
-            { t: G, pied: { pos: en(0.05, 0.4, 0.74), yaw: -4, pitch: 42 }, enLair: true },
+            { t: G, pied: { pos: en(0.065, 0.4, 0.73), yaw: -4, pitch: 42 }, enLair: true },
             { t: G + 0.18, pied: { pos: en(-0.01, 0.3, 0.48), yaw: -4, pitch: 38 }, enLair: true },
             { t: G + 0.4, pied: derriere },
             { t: P - 0.16, pied: derriere },
             { t: P, pied: poing.footR },
             { t: P + 0.06, pied: poing.footR },
             { t: P + 0.36, pied: derriere },
-            { t: FIN, pied: derriere },
+            { t: V - 0.04, pied: derriere },
+            { t: V + 0.24, pied: derriere2 },
+            { t: D + 0.18, pied: derriere2 },
+            { t: D + 0.44, pied: derriere3 },
+            { t: FIN, pied: derriere3 },
           ],
         },
       },
       attaquant,
     ],
-    objets: [BATON],
-    contacts: [brasLeve, coude, aisselle, enroulement, genouAuxParties, coupTete],
+    variantes: [ENTREE],
+    objets: [baton],
+    contacts: [brasLeve, enRentrant, aisselle, enroulement, genouAuxParties, coupTete, poignetTenu, batonPris],
     traces: [{ acteur: 'attaquant', membre: 'objet', objet: ID_BATON, couleur: '#f87171' }],
     etapes: [
       { t: 0, titre: 'L’attaque', texte: 'L’attaquant lève le bâton au-dessus de sa tête et avance pour frapper vers le dessus de la nôtre.' },
       { t: reaction, titre: 'On rentre', texte: 'Dès que le bâton monte, un grand pas du pied avant : on rentre dans l’attaquant. Près du corps, le bâton n’a plus de force.' },
       {
         t: E,
-        titre: 'Bras tendu, coude',
-        texte:
-          'Bras gauche tendu vers le haut, à l’intérieur du bras armé, main ouverte, paume vers l’intérieur, comme pour cisailler ; l’oreille collée au bras. En même temps, coup de coude droit au menton, hanche engagée.',
+        titre: direct ? 'Bras tendu, direct' : 'Bras tendu, coude',
+        texte: `Bras gauche tendu vers le haut, à l’intérieur du bras armé, main ouverte, paume vers l’intérieur, comme pour cisailler ; l’oreille collée au bras. En même temps, ${direct ? 'direct du droit' : 'coup de coude droit'} au menton, hanche engagée.`,
       },
       { t: E + 0.14, titre: 'Le bâton glisse', texte: 'Le bras armé glisse le long du bras levé : le bâton part vers l’extérieur, loin de la tête.' },
       { t: E + 0.32, titre: 'Enrouler le bras', texte: 'Le bras gauche passe par-dessus le bras armé, puis dessous, et le serre sous l’aisselle : le bâton ne peut plus revenir.' },
       { t: S + 0.14, titre: 'Genou', texte: 'Bras toujours serré : le poids passe sur le pied avant, genou droit dans les parties.' },
       { t: G + 0.36, titre: 'Poing à la tête', texte: 'Le pied revient au sol, on pivote dessus et on frappe à la tête, jusqu’à neutraliser.' },
+      { t: L, titre: 'Contrôler le poignet', texte: 'Quand il est sonné : la main droite prend son avant-bras par l’intérieur et glisse jusqu’au poignet pendant qu’on recule, pied arrière d’abord. Le bras gauche descend vers le bâton.' },
+      { t: W + 0.1, titre: 'Arracher le bâton', texte: 'La main gauche saisit le bâton tout près de son poing et l’arrache en levant le côté de l’auriculaire : il sort par où la main s’ouvre, entre le pouce et le bout des doigts.' },
+      { t: D + 0.08, titre: 'Sortir', texte: 'On s’éloigne, bâton gardé en main et prêt à servir, sans quitter l’attaquant des yeux. On regarde s’il y en a d’autres.' },
     ],
     regles: [
       onRentre('On rentre dans l’attaquant', E - 0.02, E + 0.1, 0.75),
@@ -357,9 +531,9 @@ export function defenseBatonHaut(c: Ctx): Clip {
         const e = distanceSegments(o, o, j.shoulderL, j.elbowL) - RAYON.bras[1]
         return { ok: e <= 0.04, detail: `à ${Math.round(e * 100)} cm du bras` }
       }),
-      contactAtteint(coude, 'Coup de coude droit en rentrant, au menton'),
+      contactAtteint(enRentrant, direct ? 'Direct du droit en rentrant, au menton' : 'Coup de coude droit en rentrant, au menton'),
       batonLoinDeLaTete(0.7, S),
-      regle('aisselle', 'Bras armé serré sous l’aisselle', S, FIN, (x) => {
+      regle('aisselle', 'Bras armé serré sous l’aisselle', S, V - 0.12, (x) => {
         const sc = x.scene(x.t)
         const a = sc.get('attaquant')!.monde
         const e = distancePointSegment(repere(sc.get('pratiquant')!.monde, 'aisselleL'), a.elbowR, a.wristR) - RAYON.avantBras[0]
@@ -368,6 +542,25 @@ export function defenseBatonHaut(c: Ctx): Clip {
       mentonRentre('pratiquant', E, FIN - 0.1),
       contactAtteint(genouAuxParties, 'Genou dans les parties'),
       contactAtteint(coupTete, 'Coup de poing à la tête, bras toujours serré'),
+      premierPied('pratiquant', 'R', V + 0.3, V + 0.5, V - 0.1),
+      regle('poignet-tenu', 'Le poignet armé reste tenu tant que le bâton n’est pas pris', W, D, (x) => {
+        const sc = x.scene(x.t)
+        const e = repere(sc.get('pratiquant')!.monde, 'mainR').distanceTo(repere(sc.get('attaquant')!.monde, 'poignetR'))
+        return { ok: e <= 0.12, detail: `main à ${Math.round(e * 100)} cm du poignet` }
+      }),
+      regle('baton-sort', 'Le bâton sort par l’ouverture de la main', D + 0.06, D + 0.12, (x) => {
+        const main = surface(x.scene(D).get('attaquant')!.monde, 'paumeR')
+        const de = etatObjet(baton, x.scene(D), D)!.centre
+        const vers = etatObjet(baton, x.scene(x.t), x.t)!.centre.clone().sub(de)
+        const angle = (vers.angleTo(main.normale) * 180) / Math.PI
+        return { ok: angle < 80, detail: `à ${Math.round(angle)}° de l’ouverture` }
+      }),
+      regle('sortie', 'On sort, bâton en main', FIN - 0.2, FIN, (x) => {
+        const sc = x.scene(x.t)
+        const d2 = sc.get('pratiquant')!.monde.hips.distanceTo(sc.get('attaquant')!.monde.hips)
+        const tenuPar = etatObjet(baton, sc, x.t)!.porteur.acteur
+        return { ok: d2 >= 1.3 && tenuPar === 'pratiquant', detail: `à ${Math.round(d2 * 100)} cm de lui` }
+      }),
     ],
   }
 }

@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import { bilanAppui } from './bilan'
-import { faceAvantBras, repere, type FaceAvantBras } from './corps'
+import { ecart } from './collisions'
+import { capsules, faceAvantBras, RAYON, repere, type FaceAvantBras } from './corps'
 import type { Scene } from './scene'
 import { analyseContacts } from './scene'
 import { solvePose, type Joints } from './skeleton'
@@ -78,6 +79,37 @@ export const mainEnGarde = (qui: string, cote: Cote, garde: Pose, de: number, a:
   })
 }
 
+/** Jour (m) entre la main et la tête : 0 quand elle est collée au visage. */
+function jourMainTete(j: Joints, cote: Cote): number {
+  const caps = capsules(j)
+  const tete = caps.find((x) => x.id === 'tete')!
+  return Math.min(...caps.filter((x) => x.id === `main${cote}`).map((x) => ecart(x, tete)))
+}
+
+/**
+ * La main qui ne frappe pas protège la tête : collée au visage, coude bas ; ou « coiffée », glissée
+ * derrière l'oreille, avant-bras contre la joue et coude vers l'avant.
+ */
+export const mainProtege = (qui: string, cote: Cote, coiffee: boolean, de: number, a: number): Regle =>
+  regle(
+    `protection-${qui}-${cote}`,
+    coiffee ? 'Main opposée coiffée : l’avant-bras couvre l’oreille et la joue' : 'Main opposée collée au visage, coude bas',
+    de,
+    a,
+    (c) => {
+      const j = acteur(c, qui).local
+      const [coude, poignet] = cote === 'L' ? [j.elbowL, j.wristL] : [j.elbowR, j.wristR]
+      const versTete = (p: Vector3) => p.clone().sub(j.head).applyQuaternion(j.qHead.clone().invert())
+      const e = versTete(coude)
+      if (coiffee) {
+        const o = distancePointSegment(repere(j, `oreille${cote}`), coude, poignet)
+        return { ok: o <= 0.075 && e.z > 0.03 && e.y > -0.2, detail: `avant-bras à ${fmt(Math.max(0, o - RAYON.avantBras[1]) * 100, ' cm')} de l’oreille` }
+      }
+      const jour = jourMainTete(j, cote)
+      return { ok: jour <= 0.035 && versTete(poignet).y > -0.16 && e.y < -0.12, detail: `à ${fmt(Math.max(0, jour) * 100, ' cm')} du visage` }
+    },
+  )
+
 export const talonLeve = (qui: string, cote: Cote, min: number, de: number, a: number, texte: string): Regle =>
   regle(`talon-${qui}-${cote}`, texte, de, a, (c) => {
     const p = acteur(c, qui).pose[cote === 'L' ? 'footL' : 'footR'].pitch ?? 0
@@ -115,6 +147,38 @@ export const coudeSousLePoing = (qui: string, cote: Cote, de: number, a: number)
     const ecart = Math.hypot(e.x - w.x, e.z - w.z)
     return { ok: e.y < w.y - 0.1 && ecart < 0.15, detail: `coude ${fmt((w.y - e.y) * 100, ' cm')} sous le poing` }
   })
+
+/** Les côtés sont dits par rapport aux pieds : les textes restent justes en garde inversée. */
+export type Direction = 'avant' | 'arriere' | 'coteAvant' | 'coteArriere'
+
+const PREMIER_PIED: Record<Direction, string> = {
+  avant: 'Pour avancer, le pied avant part le premier',
+  arriere: 'Pour reculer, le pied arrière part le premier',
+  coteAvant: 'Pas de côté vers le pied avant : c’est lui qui part le premier',
+  coteArriere: 'Pas de côté vers le pied arrière : c’est lui qui part le premier',
+}
+
+/**
+ * Déplacement : le pied du côté où l'on va part le premier (avancer = pied avant, reculer = pied
+ * arrière), l'autre suit sans croiser ni toucher. Mesuré sur tout le mouvement déjà joué depuis `depuis`.
+ */
+export const premierPied = (qui: string, cote: Cote, de: number, a: number, depuis = 0, vers: Direction = cote === 'L' ? 'avant' : 'arriere'): Regle => {
+  return regle(`premier-pied-${vers}-${qui}`, PREMIER_PIED[vers], de, a, (c) => {
+    const debut: Partial<Record<Cote, number>> = {}
+    let ecartMin = Infinity
+    const ref = acteur(c, qui, depuis).monde
+    for (let t = depuis; t <= de + 1e-9; t += 0.02) {
+      const j = acteur(c, qui, t).monde
+      for (const [k, p, p0] of [['L', j.balleL, ref.balleL], ['R', j.balleR, ref.balleR]] as const)
+        if (debut[k] === undefined && Math.hypot(p.x - p0.x, p.z - p0.z) > 0.02) debut[k] = t
+      ecartMin = Math.min(ecartMin, Math.hypot(j.balleL.x - j.balleR.x, j.balleL.z - j.balleR.z))
+    }
+    const autre: Cote = cote === 'L' ? 'R' : 'L'
+    const mien = debut[cote] ?? Infinity
+    const sien = debut[autre] ?? Infinity
+    return { ok: mien < sien && ecartMin > 0.18, detail: Number.isFinite(sien) ? `${fmt((sien - mien) * 1000, ' ms')} avant l’autre` : 'l’autre est déjà en place' }
+  })
+}
 
 /** Le corps est porté par ses pieds : la poussée du sol tombe dans les appuis, même en mouvement. */
 export const enEquilibre = (qui: string, de: number, a: number, marge = 0.03): Regle =>

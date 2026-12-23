@@ -15,7 +15,7 @@ const FORMES: FormeMain[] = ['ouverte', 'saisie', 'poing']
 
 export interface Paquet {
   /** Version du format. */
-  v: 1
+  v: 2
   /** Par acteur : les canaux, chacun en différences secondes. */
   acteurs: Record<string, number[][]>
 }
@@ -56,12 +56,15 @@ function ecrirePied(o: number[], f: FootPose) {
   ecrireV3(o, f.pos, LONGUEUR)
   o.push((f.yaw ?? 0) * ANGLE, (f.pitch ?? 0) * ANGLE)
   ecrireV3(o, f.genou, ANGLE * 100)
+  o.push((f.pointe ?? 0) * ANGLE, (f.suit ?? 0) * 1000)
 }
 
 function lirePied(l: Lire): FootPose {
   const f: FootPose = { pos: lireV3(l, LONGUEUR), yaw: l() / ANGLE, pitch: l() / ANGLE }
   const genou = lireDirection(l)
   if (genou) f.genou = genou
+  const [pointe, suit] = [l() / ANGLE, l() / 1000]
+  if (suit) Object.assign(f, { pointe, suit })
   return f
 }
 
@@ -107,11 +110,11 @@ export function emballer(poses: Map<string, Pose[]>): Paquet {
       })
     })
   }
-  return { v: 1, acteurs }
+  return { v: 2, acteurs }
 }
 
 export function deballer(q: Paquet): Map<string, Pose[]> {
-  if (q.v !== 1) throw new Error('paquet de mouvement inconnu')
+  if (q.v !== 2) throw new Error('paquet de mouvement inconnu')
   return new Map(
     Object.entries(q.acteurs).map(([id, canaux]) => {
       const valeurs = canaux.map((c) => {

@@ -135,7 +135,7 @@ function poserPieds(poses: Pose[], pieds: Record<Cote, EtatPied[]>) {
     })
     // pied libre (coup de genou, de pied) : la cheville reste où elle est, la pointe tombe s'il le faut
     const pointe = couvrir(
-      poses.map((p, i) => (pieds[c][i].libre ? Math.max(0, flexionCheville(p, c, pieds[c][i].pied) - CHEVILLE_TALON) : 0)),
+      poses.map((p, i) => (pieds[c][i].libre ? (1 - (pieds[c][i].pied.suit ?? 0)) * Math.max(0, flexionCheville(p, c, pieds[c][i].pied) - CHEVILLE_TALON) : 0)),
       2.5,
     )
     const leve = couvrir(besoin, 2.5)

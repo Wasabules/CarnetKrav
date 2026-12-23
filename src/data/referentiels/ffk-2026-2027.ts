@@ -81,7 +81,7 @@ const dan1 = dan(
       {
         id: 'ffk2627-dan-1-uv3-a',
         texte: 'Attaquer et défendre sur dix techniques imposées : direct avant, direct arrière, crochets avant et arrière, coups de pied de face, circulaires bas et de côté',
-        techniques: ['garde', 'direct-avant', 'direct-arriere', 'crochet', 'coup-de-pied-direct'],
+        techniques: ['garde', 'direct-avant', 'direct-arriere', 'crochet', 'coup-de-pied-direct', 'low-kick'],
       },
     ]),
     uv('dan-1', 4, 'Programme imposé avec partenaire', 'Huit situations debout (étranglements, saisies, ceinturages) puis quatre au sol (monté, dans la garde, de côté) : dégagement et riposte.', [
@@ -246,7 +246,7 @@ export const FFK_2026_2027: Referentiel = {
       'Catalogue dans lequel sont choisies les démonstrations techniques à tous les dans : positions, déplacements, défenses, percussions, coups de poing et coups de pied. Critères : puissance, vitesse, équilibre, transfert du poids, contrôle de la distance et des coups.',
     exigences: [
       { id: 'ffk2627-annexe-positions', texte: 'Positions : neutre, fentes avant et arrière, position équilibrée de combat', techniques: ['position-neutre', 'garde'] },
-      { id: 'ffk2627-annexe-deplacements', texte: 'Déplacements : pas en avant et en arrière, pas glissé, pas chassé, pivots sur le pied avant ou arrière', techniques: ['garde'] },
+      { id: 'ffk2627-annexe-deplacements', texte: 'Déplacements : pas en avant et en arrière, pas glissé, pas chassé, pivots sur le pied avant ou arrière', techniques: ['deplacements', 'garde'] },
       { id: 'ffk2627-annexe-defenses', texte: 'Dix défenses : balayages, défenses hautes, de l’extérieur vers l’intérieur et inversement, tranchant, paume, défense double, défense brossée' },
       { id: 'ffk2627-annexe-percussions', texte: 'Percussions : revers du poing, tranchant de la main, marteau, coudes, paume', techniques: ['coup-de-paume'] },
       {
@@ -254,7 +254,7 @@ export const FFK_2026_2027: Referentiel = {
         texte: 'Coups de poing : bras avant, bras arrière (inverse à la jambe avancée), en poursuite, en esquivant, crochet, remontant, double…',
         techniques: ['direct-avant', 'direct-arriere', 'crochet', 'uppercut'],
       },
-      { id: 'ffk2627-annexe-pieds', texte: 'Coups de pied : de face, circulaire, latéral, croissants, vers l’arrière, écrasant, sauté, balayages, coup de genou…', techniques: ['coup-de-pied-direct', 'coup-de-genou-direct'] },
+      { id: 'ffk2627-annexe-pieds', texte: 'Coups de pied : de face, circulaire, latéral, croissants, vers l’arrière, écrasant, sauté, balayages, coup de genou…', techniques: ['coup-de-pied-direct', 'low-kick', 'coup-de-genou-direct'] },
     ],
   },
 }

@@ -22,6 +22,9 @@ function avecFaute(id: string, acteur: string, faute: (p: Pose, t: number) => vo
   return clip
 }
 
+/** Points clés non respectés, par leur texte. */
+const pointsManques = (clip: Clip) => controlerClip(clip).filter((p) => p.type === 'regle').map((p) => p.detail).join('\n')
+
 const types = (clip: Clip, de = 0, a = Infinity): TypeProbleme[] => [...new Set(controlerClip(clip, { regles: false }).filter((p) => p.a >= de && p.de <= a).map((p) => p.type))]
 
 /** Progression de 0 à 1 entre `de` et `a`. */
@@ -38,6 +41,21 @@ describe('les contrôles voient les fautes', () => {
     expect(types(avecFaute('garde', 'pratiquant', () => {}))).toEqual([])
     expect(types(avecFaute('defense-baton-haut', 'pratiquant', () => {}))).toEqual([])
   }, 60_000)
+
+  it('la main opposée qui quitte le visage pendant le coup', () => {
+    expect(pointsManques(avecFaute('direct-avant', 'pratiquant', () => {}))).toBe('')
+    const c = avecFaute('direct-avant', 'pratiquant', (p, t) => (p.handR = { ...p.handR, pos: plus(p.handR.pos, 0, -0.15 * rampe(t, 0.2, 0.4), 0) }))
+    expect(pointsManques(c)).toContain('Main opposée collée au visage')
+  })
+
+  it('un pas en avant qui part du pied arrière', () => {
+    const bon = mouvement(getClip('deplacements', { depart: 'active', hauteur: 0.5 })!).poses.get('pratiquant')!
+    // le pied avant part 0,4 s trop tard : l'arrière est parti avant lui
+    const c = avecFaute('deplacements', 'pratiquant', (p, t) => {
+      if (t < 1.7) p.footL = structuredClone(bon[Math.max(0, Math.round(t * 100) - 40)].footL)
+    })
+    expect(pointsManques(c)).toContain('Pour avancer, le pied avant part le premier')
+  })
 
   it('un pied posé qui glisse de 3 cm', () => {
     const c = avecFaute('direct-arriere', 'pratiquant', (p, t) => (p.footL = { ...p.footL, pos: plus(p.footL.pos, 0, 0, 0.03 * rampe(t, 0.1, 0.4)) }))

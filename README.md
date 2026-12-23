@@ -16,13 +16,14 @@ quitte l'appareil : la progression est enregistrée dans le navigateur (export e
   reformulées, les conditions d'examen et le lien vers le PDF officiel.
 - **Recherche** par mot, fédération, ceinture, catégorie et type de résultat.
 - **Techniques** : catalogue commun avec le nom de chaque technique dans chaque cursus et le grade où elle apparaît.
-- **Démos 3D** : garde, direct du bras avant (jab), direct du bras arrière (cross), crochet du bras avant, uppercut et deux
-  enchaînements, avec un partenaire qui tient les pattes d'ours. Garde réglable (départ passif, semi-passif ou actif ; poings de la
+- **Démos 3D** : garde, déplacements, direct du bras avant (jab : sur place, en avançant, en reculant), direct du bras arrière
+  (cross), crochet du bras avant, uppercut, low kick et deux enchaînements, avec un partenaire. Sur chaque frappe, la main opposée se
+  colle au visage ou, pour le sparring, se « coiffe » (réglage « Main opposée »). Garde réglable (départ passif, semi-passif ou actif ; poings de la
   poitrine au visage). Les frappes montrent le pivot des pieds, la rotation des hanches et des épaules (axes affichés) et
   l'orientation du poing ; le crochet se règle poing vertical (« pinte ») ou horizontal (« montre »). Lecture image par image,
   ralenti, six caméras dont un gros plan sur les poings, version gaucher, trajectoires du poing et du talon.
 - **Deux défenses contre un coup de bâton** (démos pilotes, à faire valider) : par le haut (bras tendu à l'intérieur du bras armé,
-  oreille collée au bras, coup de coude, bras armé serré sous l'aisselle, genou, poing) et sur le côté vers la tête (blocage des
+  oreille collée au bras, coup de coude ou direct, bras armé serré sous l'aisselle, genou, poing, désarmement et sortie) et sur le côté vers la tête (blocage des
   deux avant-bras, muscles devant, saisie du poignet, poing qui remonte au visage).
 - **Points clés vérifiés** sous chaque démo (menton rentré, main en garde, pivot, coude, face de blocage, bâton loin de la tête…),
   **impacts** visibles (éclair, flèche dans le sens du coup, recul de la patte d'ours) et **ralenti à l'impact**.
@@ -47,7 +48,8 @@ npm run snap -- http://localhost:4173/ uppercut   # seulement celles dont le nom
 
 Les pages acceptent des paramètres utiles pour vérifier une pose : `#/techniques/uppercut?t=0.8&cam=profil&miroir=1`
 (aussi `depart=passive|semi-passive|active`, `h=0…1` pour la hauteur des poings, `poing=vertical|horizontal` pour le crochet,
-`axes=0` pour masquer les axes de rotation).
+`protection=visage|coiffe` pour la main opposée, `deplacement=place|avance|recule` pour le jab, `entree=coude|poing` pour le bâton par
+le haut, `axes=0` pour masquer les axes de rotation).
 
 **Atelier** (page cachée `#/atelier`) : pour régler une technique clé par clé. On choisit l'acteur, la clé et l'effecteur (main,
 pied, bassin), on le déplace à la souris, on règle les angles (rotation de l'avant-bras, poignet, coude, buste, tête) ; le contrôle

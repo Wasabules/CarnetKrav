@@ -58,8 +58,48 @@ export const TECHNIQUES: Technique[] = [
     ],
     entrainement: [
       'Devant un miroir : prendre la garde, fermer les yeux, la reprendre, vérifier.',
-      'Déplacements en garde (avant, arrière, côtés) sans croiser les pieds, 3 × 1 minute.',
+      'Déplacements en garde (voir la fiche), 3 × 1 minute.',
       'Un partenaire pousse doucement l’épaule dans toutes les directions : on doit rester stable.',
+    ],
+    valide: false,
+  },
+  {
+    id: 'deplacements',
+    nom: 'Déplacements en garde',
+    categorie: 'fondamentaux',
+    sousCategorie: 'Déplacements',
+    clip: 'deplacements',
+    prerequis: ['garde'],
+    alias: [
+      { org: 'fekm', nom: 'Déplacements dans toutes les directions' },
+      { org: 'ffk', nom: 'Pas en avant et en arrière, pas glissé' },
+      { org: 'en', nom: 'Footwork' },
+    ],
+    resume:
+      'Avancer, reculer et aller sur les côtés sans perdre sa garde. Le pied du côté où l’on va part toujours le premier : le pied avant tire le corps vers l’avant, le pied arrière le ramène.',
+    execution: [
+      'Avancer : le pied avant part le premier, le pied arrière suit de la même distance.',
+      'Reculer : le pied arrière part le premier, le pied avant suit.',
+      'De côté : le pied du côté où l’on va part le premier, l’autre suit.',
+      'À la fin de chaque pas, on se retrouve exactement dans la même garde.',
+    ],
+    pointsCles: [
+      'Le second pied rend l’écart que le premier vient d’ouvrir, ni plus ni moins.',
+      'Pas courts, pieds près du sol : la tête reste à la même hauteur.',
+      'Les mains ne bougent pas : on doit pouvoir frapper ou se protéger pendant le pas.',
+    ],
+    erreurs: [
+      'Croiser les pieds ou les coller : on n’a plus d’appui si on est poussé à ce moment-là.',
+      'Partir avec le mauvais pied : la garde se referme et le corps part en retard.',
+      'Sauter ou rebondir : pendant ce temps, on ne peut ni frapper ni changer de direction.',
+    ],
+    entrainement: [
+      'Un partenaire annonce la direction : un pas, retour en garde, vérifier l’écart des pieds.',
+      'En miroir : l’un mène, l’autre garde la même distance, 3 × 1 minute.',
+      'Ajouter un direct du bras avant sur chaque pas.',
+    ],
+    sources: [
+      { titre: 'Max Krav Maga : déplacements et directs', url: 'https://www.maxkravmaga.com/?p=196' },
     ],
     valide: false,
   },
@@ -80,12 +120,15 @@ export const TECHNIQUES: Technique[] = [
     execution: [
       'Partir de la garde, sans geste préparatoire.',
       'Le poing avant part en ligne droite vers la cible ; l’épaule avant tourne légèrement.',
-      'À l’impact, le bras est presque tendu (sans verrouiller le coude) et le poing tourné paume vers le sol.',
+      'En même temps, la main arrière vient se coller au visage.',
+      'À l’impact, le bras est presque tendu (sans verrouiller le coude), le poing tourné paume vers le sol et le buste légèrement penché vers la cible.',
       'Revenir en garde par le même chemin, aussi vite.',
     ],
     pointsCles: [
       'Ligne droite : le coude reste vers le bas, il ne s’écarte pas sur le côté.',
-      'L’épaule avant monte et protège le menton ; la main arrière reste en garde.',
+      'L’épaule avant monte et protège le menton ; de l’autre côté, c’est la main arrière, collée au visage, qui protège.',
+      'Pour gagner en portée, on avance le pied avant avec le coup, puis le pied arrière suit. Pour frapper en reculant, c’est le pied arrière qui part le premier.',
+      'En sparring et en shadow, la main opposée peut se « coiffer » : elle glisse derrière l’oreille et tout le bras couvre ce côté de la tête (réglage « Main opposée » de la démo).',
       'Le pied arrière pousse dans le sol et la hanche avant tourne légèrement : c’est ce qui donne de l’allonge et du poids au coup.',
       'On frappe avec les deux premières phalanges (index et majeur).',
       'Le poing tourne en fin de trajet pour arriver paume vers le sol ; le poignet reste droit, dans l’axe de l’avant-bras.',
@@ -100,12 +143,16 @@ export const TECHNIQUES: Technique[] = [
     entrainement: [
       'Shadow : 3 × 1 minute de directs, en variant le rythme (simple, double).',
       'Sur pattes d’ours : le partenaire présente la patte, on frappe dès qu’elle apparaît.',
-      'Sur place, puis en avançant et en reculant d’un pas.',
+      'Sur place, puis en avançant et en reculant d’un pas (la démo montre les trois).',
       'Variante au corps : fléchir les genoux plutôt que de baisser le poing.',
     ],
     securite: [
       'Échauffer poignets et épaules avant de frapper.',
       'Sur sac ou pattes d’ours, porter des gants ou des bandes.',
+    ],
+    sources: [
+      { titre: 'Max Krav Maga : déplacements et directs', url: 'https://www.maxkravmaga.com/?p=196' },
+      { titre: 'Max Krav Maga : direct en avançant et en reculant', url: 'https://www.maxkravmaga.com/?p=1297' },
     ],
     valide: false,
   },
@@ -133,7 +180,7 @@ export const TECHNIQUES: Technique[] = [
     pointsCles: [
       'La puissance vient du sol : pied, hanches, épaules, bras, dans cet ordre.',
       'Le pied arrière pivote sur l’avant du pied, talon vers l’extérieur, et le genou arrière tourne vers l’intérieur : sans ce pivot, les hanches ne peuvent pas tourner.',
-      'La main avant revient protéger le visage pendant la frappe.',
+      'La main avant revient se coller au visage pendant la frappe ; en sparring, elle peut se « coiffer » pour couvrir tout ce côté de la tête.',
       'Comme pour le direct avant, le poing tourne en fin de trajet (paume vers le sol à l’impact), poignet droit.',
       'Le menton reste rentré derrière l’épaule qui frappe.',
     ],
@@ -177,7 +224,7 @@ export const TECHNIQUES: Technique[] = [
       'Le pied arrière pousse et pivote (talon vers l’extérieur), les hanches tournent et remontent : le poing monte avec le corps.',
       'Le bras reste plié (environ 90°) : ce n’est pas un coup à distance.',
       'Paume tournée vers soi à l’impact, poignet dans l’axe de l’avant-bras.',
-      'L’autre main protège le visage pendant toute la frappe.',
+      'L’autre main reste collée au visage pendant toute la frappe ; en sparring, elle peut se « coiffer ».',
     ],
     erreurs: [
       'Baisser le poing jusqu’à la ceinture pour prendre de l’élan : le coup est télégraphié.',
@@ -250,7 +297,7 @@ export const TECHNIQUES: Technique[] = [
       'Le bras est verrouillé : c’est la rotation du corps qui porte le coup, pas le bras qui balaie.',
       'Poing vertical, pouce en haut et paume vers soi, « comme si on tenait une pinte » : le poignet reste dans l’axe de l’avant-bras, ce qui le protège à mains nues. Certaines écoles tournent le poing paume vers le sol (« comme si on regardait sa montre ») : suivez la consigne de votre instructeur, la démo 3D montre les deux.',
       'Pas d’armé vers l’arrière : le poing part de la garde.',
-      'L’autre main reste collée au visage.',
+      'L’autre main reste collée au visage ; en sparring, elle peut se « coiffer » pour couvrir tout ce côté de la tête.',
     ],
     erreurs: [
       'Ouvrir le bras en grand (coup « en balancier ») : lent et visible.',
@@ -287,6 +334,55 @@ export const TECHNIQUES: Technique[] = [
       { org: 'en', nom: 'Front kick' },
     ],
     resume: 'Coup de pied vers l’avant, genou levé puis jambe qui se détend, souvent aux parties génitales en self-défense. Démo 3D à venir.',
+    valide: false,
+  },
+  {
+    id: 'low-kick',
+    nom: 'Coup de pied circulaire bas (low kick)',
+    categorie: 'frappes',
+    sousCategorie: 'Coups de pied',
+    clip: 'low-kick',
+    prerequis: ['garde', 'deplacements'],
+    alias: [
+      { org: 'fekm', nom: 'Coup de pied circulaire' },
+      { org: 'ffk', nom: 'Coup de pied circulaire bas' },
+      { org: 'en', nom: 'Low kick' },
+    ],
+    resume:
+      'Coup de pied circulaire de la jambe arrière, avec le bas du tibia, sur l’extérieur de la cuisse avant. Il coupe les appuis et la mobilité. Toute la force vient du bassin, pas de la jambe.',
+    execution: [
+      'Le pied avant se pose devant et vers l’extérieur, déjà un peu ouvert.',
+      'Le pied d’appui pivote sur l’avant du pied et le bassin tourne ; le genou monte devant, jambe pliée.',
+      'La jambe suit la hanche et s’ouvre en dernier : le bas du tibia frappe la cuisse.',
+      'Pendant le coup, le bras du côté qui frappe descend en balancier ; l’autre main reste collée au visage.',
+      'La jambe revient pliée par le même chemin, le pied se repose derrière et on retrouve sa garde.',
+    ],
+    pointsCles: [
+      'Le pied d’appui doit tourner, talon vers la cible : sans ce pivot, la hanche ne passe pas et le genou d’appui se tord.',
+      'La hanche tourne avant que le genou ne s’ouvre.',
+      'Frapper avec le tibia, pas avec le dessus du pied : les petits os du pied sont fragiles.',
+      'Jambe d’appui souple, buste droit : on reste en équilibre si le coup est esquivé ou bloqué.',
+    ],
+    erreurs: [
+      'Ouvrir le genou sur le côté avant que la hanche ne tourne : le coup part sans le bassin.',
+      'Garder le pied d’appui à plat vers l’avant.',
+      'Fouetter depuis le genou seul, avec la jambe et pas avec le corps.',
+      'Laisser tomber les deux mains, ou se pencher loin en arrière.',
+    ],
+    entrainement: [
+      'D’abord sans frapper : pas en biais, pivot, hanche. Vérifier où regarde le talon d’appui.',
+      'Sur sac ou sur bouclier tenu contre la cuisse, lentement puis plus fort, 3 × 10 de chaque jambe.',
+      'Derrière un enchaînement de poings : direct avant, direct arrière, low kick.',
+    ],
+    securite: [
+      'Avec partenaire : protège-tibias et coups contrôlés, jamais sur le genou.',
+      'Échauffer hanches, genoux et chevilles avant de pivoter en charge.',
+    ],
+    sources: [
+      { titre: 'Histoire de boxe : la technique du low kick', url: 'https://histoireboxe.com/technique-low-kick-muay-thai/' },
+      { titre: 'Fairtex : le coup de pied circulaire expliqué (en anglais)', url: 'https://fairtexstore.com/en-es/blogs/news/how-to-throw-a-thai-roundhouse-kick-breaking-down-the-technique' },
+      { titre: 'Tyce Brothers : low kick pour débutants', url: 'https://www.tycebrothers.com/blogs/les-recits-dhermes-blog-tyce/low-kick-muay-thai-technique-debutant' },
+    ],
     valide: false,
   },
   {
@@ -354,7 +450,7 @@ export const TECHNIQUES: Technique[] = [
       { org: 'en', nom: 'Stick defense against an overhead strike' },
     ],
     resume:
-      'Contre un coup de bâton porté de haut en bas vers la tête : on rentre dans l’attaquant, le bras gauche tendu à l’intérieur du bras armé, l’oreille collée au bras, coup de coude en même temps ; puis on serre le bras armé sous l’aisselle et on frappe. La démo suit la façon dont la technique est enseignée dans un club ; à faire valider par votre instructeur.',
+      'Contre un coup de bâton porté de haut en bas vers la tête : on rentre dans l’attaquant, le bras gauche tendu à l’intérieur du bras armé, l’oreille collée au bras, coup de coude en même temps ; puis on serre le bras armé sous l’aisselle, on frappe, on désarme et on s’éloigne. L’entrée suit la façon dont la technique est enseignée dans un club ; le désarmement est reconstitué d’après des descriptions publiques. À faire valider par votre instructeur.',
     execution: [
       'Dès que le bâton monte, on rentre dans l’attaquant.',
       'Le bras gauche se tend vers le haut, à l’intérieur du bras armé, main ouverte, paume vers l’intérieur, comme pour cisailler ; le coude remonte, l’oreille se colle au bras.',
@@ -362,6 +458,8 @@ export const TECHNIQUES: Technique[] = [
       'Le bras armé glisse sur le bras levé : le bâton part vers l’extérieur, loin de la tête.',
       'Le bras gauche passe par-dessus le bras armé et le serre sous l’aisselle.',
       'Bras toujours serré, on frappe : genou dans les parties, coups à la tête, jusqu’à neutraliser.',
+      'Une fois l’attaquant sonné, on contrôle son poignet et l’autre main arrache le bâton en le faisant sortir du côté où sa main s’ouvre.',
+      'On recule tout de suite hors de portée, bâton en main, sans quitter l’attaquant des yeux.',
     ],
     pointsCles: [
       'Partir tôt : on intercepte le bras quand le bâton monte, avant qu’il prenne de la vitesse.',
@@ -369,18 +467,26 @@ export const TECHNIQUES: Technique[] = [
       'La tête reste collée au bras levé : elle est protégée par le bras.',
       'Se coller à l’attaquant : au corps à corps, le bâton n’a plus de force.',
       'Serrer fort sous l’aisselle : le bras armé ne doit plus pouvoir revenir.',
+      'On désarme après avoir frappé, pas avant : un attaquant lucide résiste ou lâche pour frapper.',
+      'Autre entrée possible, de plus loin : un direct au visage à la place du coude (réglage « Frappe en rentrant » de la démo).',
     ],
     erreurs: [
       'Bras plié ou trop bas : le bâton passe par-dessus et touche la tête.',
       'Tête décollée du bras : elle se retrouve sur le trajet du bâton.',
       'Rester à distance : on prend le bout du bâton.',
       'Serrer trop bas (le poignet seul) : l’attaquant dégage son bras.',
+      'Rester sur place après le désarmement : d’autres agresseurs peuvent arriver.',
     ],
     entrainement: [
       'Bâton en mousse, attaque lente et annoncée, puis de plus en plus rapide.',
       'Travailler l’entrée seule (bras tendu, oreille collée, coude) avant d’ajouter l’enroulement et les frappes.',
     ],
     securite: ['Bâton en mousse ou rembourré à l’entraînement ; coups de genou et de coude simulés sur le partenaire.'],
+    sources: [
+      { titre: 'FEKM : passage de grade, ceinture bleue (PDF)', url: 'https://www.krav-maga.net/wp-content/uploads/sites/2/2025/09/PASSAGE-DE-GRADE-CEINTURE-BLEUE.pdf' },
+      { titre: 'David Kahn, The Art of Manliness (en anglais)', url: 'https://www.artofmanliness.com/skills/tactical/krav-maga-technique-of-the-month-overhand-direct-one-handed-strike-defense/' },
+      { titre: 'FightMore : défenses contre bâton (en anglais)', url: 'https://fightmore.nl/articles/en/fightmore/stick-defense-techniques-krav-maga' },
+    ],
     valide: false,
   },
   {
@@ -403,10 +509,12 @@ export const TECHNIQUES_BY_ID: Record<string, Technique> = Object.fromEntries(TE
 /** Parcours « partir de la base » proposé sur la page d'accueil. */
 export const PARCOURS_BASE = [
   'garde',
+  'deplacements',
   'direct-avant',
   'direct-arriere',
   'enchainement-directs',
   'crochet',
   'uppercut',
   'enchainement-direct-direct-uppercut',
+  'low-kick',
 ]

@@ -70,6 +70,14 @@ const SHOTS = [
   { name: 'haut-serre-dessus', path: '#/techniques/defense-baton-haut?t=1.9&cam=dessus', wait: 2500 },
   { name: 'haut-genou-profil', path: '#/techniques/defense-baton-haut?t=2.45&cam=profil', wait: 2500 },
   { name: 'haut-poing-34', path: '#/techniques/defense-baton-haut?t=3.2', wait: 2500 },
+  { name: 'haut-desarme-34', path: '#/techniques/defense-baton-haut?t=4.78', wait: 2500 },
+  { name: 'haut-sortie-34', path: '#/techniques/defense-baton-haut?t=5.9', wait: 2500 },
+  { name: 'haut-entree-direct', path: '#/techniques/defense-baton-haut?t=1.14&entree=poing', wait: 2500 },
+  { name: 'jab-coiffe-34', path: '#/techniques/direct-avant?t=0.45&protection=coiffe', wait: 2500 },
+  { name: 'jab-avance-profil', path: '#/techniques/direct-avant?t=0.6&deplacement=avance&cam=profil', wait: 2500 },
+  { name: 'low-kick-impact-34', path: '#/techniques/low-kick?t=1.07', wait: 2500 },
+  { name: 'low-kick-impact-dessus', path: '#/techniques/low-kick?t=1.07&cam=dessus', wait: 2500 },
+  { name: 'deplacements-avant', path: '#/techniques/deplacements?t=0.82&cam=profil', wait: 2500 },
   { name: 'technique-mobile', path: '#/techniques/direct-arriere?t=0.57', mobile: true, full: true, wait: 2500 },
 ]
 

@@ -62,13 +62,14 @@ export function etatObjet(o: Objet, sc: Scene, t: number): EtatObjet | undefined
   switch (o.type) {
     case 'baton': {
       const d = DIMENSIONS.baton
-      const pointe = centre.clone().addScaledVector(y, d.longueur - d.prise)
+      const prise = p.prise ?? d.prise
+      const pointe = centre.clone().addScaledVector(y, d.longueur - prise)
       return {
         objet: o,
         porteur,
         centre,
         q,
-        base: centre.clone().addScaledVector(y, -d.prise),
+        base: centre.clone().addScaledVector(y, -prise),
         pointe,
         rayon: d.rayon,
         dangereux: { a: centre.clone().addScaledVector(y, 0.05), b: pointe },

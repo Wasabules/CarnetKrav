@@ -60,6 +60,13 @@ export interface FootPose {
   pitch?: number
   /** Direction dans laquelle plie le genou (repère de l'acteur) ; par défaut, au-dessus des orteils. */
   genou?: Vec3
+  /**
+   * Coup de pied : en l'air, le pied prolonge la jambe, pointe tendue de cet angle (degrés ; 0 = pied à
+   * angle droit du tibia). `yaw` dit alors vers où regarde le genou.
+   */
+  pointe?: number
+  /** Part (0 à 1) de l'orientation du pied donnée par la jambe : calculée, progressive au décollage et à la pose. */
+  suit?: number
 }
 
 export interface Pose {
@@ -133,7 +140,13 @@ export interface Objet {
   id: string
   type: 'baton' | 'couteau' | 'pistolet'
   /** Porteurs successifs : à partir de `t`, l'objet est dans telle main de tel acteur. */
-  porteurs: { t: number; acteur: string; main: 'L' | 'R' }[]
+  porteurs: {
+    t: number
+    acteur: string
+    main: 'L' | 'R'
+    /** Bâton : distance entre son bout arrière et le poing qui le tient (m) ; par défaut, près du bout. */
+    prise?: number
+  }[]
 }
 
 /**

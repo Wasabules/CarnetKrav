@@ -49,7 +49,7 @@ const jaune: Grade = {
         {
           id: 'fekm26-jaune-uv1-f',
           texte: 'Coups de genou (direct, circulaire) et coups de pied (direct, circulaire, de côté, direct vers l’arrière), sur place ou en avançant vers la cible',
-          techniques: ['coup-de-genou-direct', 'coup-de-pied-direct'],
+          techniques: ['coup-de-genou-direct', 'coup-de-pied-direct', 'low-kick'],
         },
         {
           id: 'fekm26-jaune-uv1-g',
@@ -99,7 +99,7 @@ const jaune: Grade = {
       resume: 'La garde, les déplacements et toutes les frappes de base, puis les premières défenses en garde.',
       exigences: [
         { id: 'fekm26-jaune-uv4-a', texte: 'Position de garde générale', techniques: ['garde'] },
-        { id: 'fekm26-jaune-uv4-b', texte: 'Déplacements dans toutes les directions, et déplacements d’esquive qui cassent la distance', techniques: ['garde'] },
+        { id: 'fekm26-jaune-uv4-b', texte: 'Déplacements dans toutes les directions, et déplacements d’esquive qui cassent la distance', techniques: ['deplacements', 'garde'] },
         { id: 'fekm26-jaune-uv4-c', texte: 'Coups de tête et coups de coude en garde (circulaire, retombant, remontant, direct, descendant)' },
         {
           id: 'fekm26-jaune-uv4-d',
@@ -113,7 +113,7 @@ const jaune: Grade = {
         {
           id: 'fekm26-jaune-uv4-i',
           texte: 'Coups de genou et de pied en garde, puis tous les coups de pied en avançant en pas chassé',
-          techniques: ['coup-de-genou-direct', 'coup-de-pied-direct'],
+          techniques: ['coup-de-genou-direct', 'coup-de-pied-direct', 'low-kick'],
         },
         {
           id: 'fekm26-jaune-uv4-j',

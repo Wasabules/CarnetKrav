@@ -133,6 +133,7 @@ export function volumesDeSurface(surfaceOuRepere: string): string[] {
   if (nom === 'coude') return [`avantBras${c}`, `bras${c}`]
   if (nom === 'bras') return [`bras${c}`]
   if (nom === 'epaule') return ['epaules', `bras${c}`]
+  if (nom === 'cuisse') return [`cuisse${c}`]
   if (nom === 'aisselle') return ['thorax', 'cotes', `bras${c}`]
   if (['menton', 'machoire', 'nez', 'tempe', 'oreille', 'tete'].includes(surfaceOuRepere) || ['machoire', 'tempe', 'oreille'].includes(nom)) return ['tete']
   if (['entrejambe', 'basVentre'].includes(surfaceOuRepere)) return ['bassin', 'cuisseL', 'cuisseR']
@@ -155,6 +156,17 @@ export function toleranceEntre(clip: Clip, t: number): (a: string, va: string, b
     const y = `${b}:${vb}`
     return actifs.some((c) => (c.de.has(x) && c.sur.has(y)) || (c.de.has(y) && c.sur.has(x))) ? SOUPLESSE_CONTACT : SOUPLESSE
   }
+}
+
+/** Cette main est-elle en train de prendre (ou de lâcher) le bâton que tient `porteur` ? */
+export function mainSurBaton(clip: Clip, t: number, porteur: { acteur: string; main: 'L' | 'R' }, acteur: string, volume: string): boolean {
+  return (clip.contacts ?? []).some((c) => {
+    if (!c.sur.repere.startsWith('baton')) return false
+    const cede = c.sur.acteur === acteur && volume === `main${c.sur.repere.slice(-1)}` && c.de.acteur === porteur.acteur
+    const prend = c.de.acteur === acteur && volume === `main${c.de.surface.slice(-1)}` && c.sur.acteur === porteur.acteur
+    // la main qui prend se referme juste avant ; celle qui cède s'ouvre juste après
+    return (prend && t >= c.t - 0.12 && t <= (c.jusqua ?? c.t) + 0.02) || (cede && t <= (c.jusqua ?? c.t) + 0.15)
+  })
 }
 
 /** Toutes les interpénétrations à l'instant `t` : dans un même corps, entre deux corps, avec les objets tenus. */
@@ -188,6 +200,7 @@ export function collisions(clip: Clip, sc: Scene, t: number, marge = 0): Collisi
     for (const { id, caps } of vols)
       for (const y of caps) {
         if (id === o.porteur.acteur && tenue.includes(y.id)) continue
+        if (mainSurBaton(clip, t, o.porteur, id, y.id)) continue
         const e = enfoncement(vol, y)
         if (e > SOUPLESSE + marge) out.push({ t, a: { acteur: 'objet', volume: o.objet.id }, b: { acteur: id, volume: y.id }, enfoncement: e })
       }

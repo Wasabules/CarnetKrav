@@ -243,6 +243,16 @@ export function equilibre(j: Joints): { centre: Vector3; marge: number; polygone
 // Repères (cibles) et surfaces (ce qui touche)
 // ---------------------------------------------------------------------------
 
+/**
+ * Bâton tenu par l'autre : on le saisit à cette distance de son poing (m), vers la pointe, assez loin
+ * pour que les deux mains tiennent côte à côte. Rayon du bâton (m).
+ */
+export const PRISE_BATON = { ecart: 0.15, rayon: 0.016 } as const
+/** Un coup de pied bas vise l'extérieur de la cuisse, à cette part de sa longueur depuis la hanche. */
+const BAS_DE_CUISSE = 0.62
+/** …avec le tiers inférieur du tibia. */
+const BAS_DU_TIBIA = 0.66
+
 /** Repères du corps, par ex. pour viser ou saisir. Suffixe L / R = côté gauche / droit de l'acteur. */
 export function repere(j: Joints, nom: string): Vector3 {
   const c = (nom.endsWith('L') ? 'L' : 'R') as Cote
@@ -295,8 +305,13 @@ export function repere(j: Joints, nom: string): Vector3 {
       return milieu(s.coude, s.poignet, 1 - PRISE.recul / DIM.foreArm)
     case 'main':
       return avec(s.poignet, s.qMain, 0, 0, 0.06)
+    case 'baton':
+      // sur le bâton que tient cette main, un peu au-delà du poing (voir objets.ts)
+      return avec(s.poignet, s.qMain, 0, PRISE_BATON.ecart, 0.055)
     case 'hanche':
       return s.hanche.clone()
+    case 'cuisse':
+      return milieu(s.hanche, s.genou, BAS_DE_CUISSE)
     case 'genou':
       return s.genou.clone()
     case 'cheville':
@@ -328,6 +343,10 @@ export function rayonRepere(nom: string): number {
       return rayonAvantBras(1 - PRISE.recul / DIM.foreArm)
     case 'coude':
       return RAYON.avantBras[0]
+    case 'cuisse':
+      return RAYON.cuisse[0] + (RAYON.cuisse[1] - RAYON.cuisse[0]) * BAS_DE_CUISSE
+    case 'baton':
+      return PRISE_BATON.rayon
     default:
       return 0
   }
@@ -379,7 +398,7 @@ export function surface(j: Joints, nom: string): Surface {
       const axe = s.cheville.clone().sub(s.genou).normalize()
       const avant = new Vector3(0, 0, 1).applyQuaternion(s.qPied)
       const n = avant.sub(axe.clone().multiplyScalar(avant.dot(axe))).normalize()
-      return { point: milieu(s.genou, s.cheville, 0.5).addScaledVector(n, (RAYON.jambe[0] + RAYON.jambe[1]) / 2), normale: n }
+      return { point: milieu(s.genou, s.cheville, BAS_DU_TIBIA).addScaledVector(n, RAYON.jambe[0] + (RAYON.jambe[1] - RAYON.jambe[0]) * BAS_DU_TIBIA), normale: n }
     }
   }
   throw new Error(`Surface inconnue : ${nom}`)
@@ -442,9 +461,11 @@ export function angles(p: Pose, j: Joints) {
     out[`inclinaison${c}`] = h.inclinaison ?? 0
     out[`hausseEpaule${c}`] = h.epaule?.hausse ?? 0
     // le genou plie vers l'avant, au-dessus des orteils (jamais vers l'arrière ni en dedans)
-    const orteils = new Vector3(0, 0, 1).applyQuaternion(s.qPied)
+    // (mesuré autour du tibia : une pointe tendue ne change pas le sens du genou)
+    const tibia = s.cheville.clone().sub(s.genou).normalize()
+    const autour = (d: Vector3) => d.sub(tibia.clone().multiplyScalar(d.dot(tibia))).normalize()
     const pli = s.genou.clone().sub(milieu(s.hanche, s.cheville))
-    out[`sensGenou${c}`] = pli.lengthSq() < 1e-6 ? 1 : pli.normalize().dot(orteils)
+    out[`sensGenou${c}`] = pli.lengthSq() < 1e-6 ? 1 : autour(pli).dot(autour(new Vector3(0, 0, 1).applyQuaternion(s.qPied)))
     Object.assign(out, anglesJambe(j, c))
   }
   return out

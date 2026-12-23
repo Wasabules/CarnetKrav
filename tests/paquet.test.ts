@@ -26,6 +26,15 @@ describe('mouvement préparé', () => {
     expect(controlerClip(copie, { regles: false })).toEqual([])
   }, 60_000)
 
+  it('un coup de pied garde sa pointe tendue une fois relu', () => {
+    const poses = mouvement(getClip('low-kick')!).poses
+    const relu = deballer(JSON.parse(JSON.stringify(emballer(poses)))).get('pratiquant')!
+    poses.get('pratiquant')!.forEach((p, i) => {
+      const [a, b] = [solvePose(p), solvePose(relu[i])]
+      for (const k of ['kneeR', 'ankleR', 'balleR'] as const) expect(a[k].distanceTo(b[k]), `${k} image ${i}`).toBeLessThan(0.001)
+    })
+  }, 60_000)
+
   it('un mouvement qui ne correspond pas au clip est refusé', () => {
     const autre = mouvement(getClip('garde')!).poses
     expect(() => fixerMouvement({ ...getClip('uppercut')! }, autre)).toThrow()

@@ -3,10 +3,12 @@ import type { Clip, Variantes } from '../types'
 import { crochet } from './crochet'
 import { defenseBatonCirculaire } from './defense-baton-circulaire'
 import { defenseBatonHaut } from './defense-baton-haut'
+import { deplacements } from './deplacements'
 import { directArriere } from './direct-arriere'
 import { directAvant } from './direct-avant'
 import { enchainementDirects, enchainementTrois } from './enchainements'
 import { garde } from './garde'
+import { lowKick } from './low-kick'
 import { ctx, type Ctx } from './outils'
 import { uppercut } from './uppercut'
 
@@ -17,10 +19,12 @@ import { uppercut } from './uppercut'
 
 const BUILDERS: Record<string, (c: Ctx) => Clip> = {
   garde,
+  deplacements,
   'direct-avant': directAvant,
   'direct-arriere': directArriere,
   uppercut,
   crochet,
+  'low-kick': lowKick,
   'enchainement-directs': enchainementDirects,
   'enchainement-direct-direct-uppercut': enchainementTrois,
   'defense-baton-circulaire': defenseBatonCirculaire,

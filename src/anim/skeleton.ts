@@ -280,7 +280,20 @@ export function solveLeg(side: 1 | -1, hips: Vector3, qHips: Quaternion, foot: P
   const pole = hip.clone().add(ankleTarget).multiplyScalar(0.5)
   if (foot.genou) pole.add(v(foot.genou))
   else pole.addScaledVector(toes, 0.8).addScaledVector(out, 0.1)
-  const { mid, end } = twoBone(hip, ankleTarget, DIM.thigh, DIM.shin, pole)
+  const { mid, end, perp } = twoBone(hip, ankleTarget, DIM.thigh, DIM.shin, pole)
+  const suit = foot.suit ?? 0
+  if (suit > 0) {
+    // coup de pied : le pied prolonge le tibia, dessus du pied du côté où regarde le genou
+    const axe = end.clone().sub(mid).normalize()
+    const devant = perp.clone().sub(axe.clone().multiplyScalar(perp.dot(axe))).normalize()
+    const a = (foot.pointe ?? 0) * D2R
+    const z = devant.clone().multiplyScalar(Math.cos(a)).addScaledVector(axe, Math.sin(a))
+    const y = axe.clone().multiplyScalar(-Math.cos(a)).addScaledVector(devant, Math.sin(a))
+    qFoot.slerp(new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(y.clone().cross(z), y, z)), suit)
+    const bout = end.clone().add(v(BALLE_PIED).applyQuaternion(qFoot))
+    const orteils = quatYXZ(yaw, pitch - extensionOrteils(pitch, bout.y), 0).slerp(qFoot, suit)
+    return { hip, knee: mid, ankle: end, qFoot, balle: bout, qOrteils: orteils }
+  }
   const balle = end.clone().add(v(BALLE_PIED).applyQuaternion(qFoot))
   const qOrteils = quatYXZ(yaw, pitch - extensionOrteils(pitch, balle.y), 0)
   return { hip, knee: mid, ankle: end, qFoot, balle, qOrteils }
